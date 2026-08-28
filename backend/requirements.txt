@@ -1,0 +1,29 @@
+# --- Core API / DB (needed to run the app and the pure-logic test suite) ---
+fastapi>=0.111
+uvicorn[standard]>=0.30
+pydantic>=2.7
+pydantic-settings>=2.3
+sqlalchemy>=2.0
+aiosqlite>=0.20
+httpx>=0.27
+PyJWT>=2.8
+python-multipart>=0.0.9
+
+# --- PDF export ---
+reportlab>=4.2
+
+# --- Testing ---
+pytest>=8.2
+pytest-asyncio>=0.23
+
+# --- CfC temporal model (Section 12) ---
+#     These are now REQUIRED, not optional: ml/population_prior.pt was
+#     actually trained with them (see ml/population_prior_metrics.json),
+#     and the demo stream runs the real CfC forward pass.
+torch>=2.2
+ncps>=1.0              # Neural Circuit Policies (CfC network), MIT CSAIL
+
+# --- Hardware-adjacent deps, still unexercised without real devices/keys ---
+# openai-whisper        # local speech-to-text (also requires ffmpeg on PATH)
+# TTS                   # Coqui TTS, local production voice
+# twilio                # crisis SMS dispatch

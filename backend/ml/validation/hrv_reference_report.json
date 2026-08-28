@@ -1,0 +1,111 @@
+{
+  "source": "https://physionet.org/files/rr-interval-healthy-subjects/1.0.0",
+  "description": "30-second non-overlapping windows over real inter-beat intervals from healthy ADULT subjects. SDNN and mean heart rate computed per window, exactly as Section 6 specifies the firmware computes them.",
+  "cohort": {
+    "min_age_years": 18,
+    "records_in_dataset": 147,
+    "adults_available": 10,
+    "adults_used": 9,
+    "excluded_under_age": 137,
+    "exclusion_reason": "The dataset spans 1 month to 55 years and is mostly infants. Pooling them gives a 50-166 bpm reference range that describes no adult. CRN's population is adults in a clinical check-in."
+  },
+  "caveat": "Healthy adults in daily life, NOT a labelled stress protocol. This establishes realistic RANGES for SDNN and heart rate. It does not establish that high hrv_tension corresponds to psychological distress \u2014 that claim needs stress-labelled data and clinician input, and is not made anywhere in this system.",
+  "total_windows": 21592,
+  "rr_filter_ms": [
+    300.0,
+    2000.0
+  ],
+  "window_seconds": 30.0,
+  "sdnn_ms": {
+    "p1": 11.56,
+    "p5": 17.46,
+    "p25": 29.02,
+    "p50": 41.22,
+    "p75": 60.1,
+    "p95": 102.45,
+    "p99": 150.17
+  },
+  "bpm": {
+    "p1": 49.79,
+    "p5": 52.55,
+    "p25": 61.2,
+    "p50": 70.84,
+    "p75": 81.39,
+    "p95": 98.94,
+    "p99": 109.8
+  },
+  "per_subject": [
+    {
+      "subject": "0",
+      "age": 53.0,
+      "beats": 80441,
+      "windows": 2491,
+      "sdnn_median": 40.91,
+      "bpm_median": 60.32
+    },
+    {
+      "subject": "10",
+      "age": 55.0,
+      "beats": 82080,
+      "windows": 2643,
+      "sdnn_median": 56.57,
+      "bpm_median": 59.35
+    },
+    {
+      "subject": "13",
+      "age": 39.0,
+      "beats": 111521,
+      "windows": 2702,
+      "sdnn_median": 30.32,
+      "bpm_median": 79.77
+    },
+    {
+      "subject": "3",
+      "age": 46.0,
+      "beats": 108115,
+      "windows": 2545,
+      "sdnn_median": 31.83,
+      "bpm_median": 81.3
+    },
+    {
+      "subject": "5",
+      "age": 38.0,
+      "beats": 97909,
+      "windows": 2425,
+      "sdnn_median": 36.12,
+      "bpm_median": 76.47
+    },
+    {
+      "subject": "6",
+      "age": 32.0,
+      "beats": 89624,
+      "windows": 2602,
+      "sdnn_median": 47.05,
+      "bpm_median": 67.62
+    },
+    {
+      "subject": "7",
+      "age": 51.0,
+      "beats": 57333,
+      "windows": 1420,
+      "sdnn_median": 28.44,
+      "bpm_median": 78.29
+    },
+    {
+      "subject": "8",
+      "age": 39.0,
+      "beats": 98216,
+      "windows": 2710,
+      "sdnn_median": 56.57,
+      "bpm_median": 71.18
+    },
+    {
+      "subject": "9",
+      "age": 24.0,
+      "beats": 67263,
+      "windows": 2054,
+      "sdnn_median": 47.44,
+      "bpm_median": 63.11
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    color-scheme: light;
+  }
+
+  body {
+    /* The page always paints its own ground. Nothing in CRN adapts to a
+       dark system theme: the clinical PDF, the printed heatmap and the
+       screen all have to agree on what a colour means, and a
+       theme-dependent surface makes the suppression gradient on the
+       heatmap unreadable. Light only, deliberately. */
+    background-color: theme("colors.canvas");
+    color: theme("colors.ink");
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: theme("fontFamily.display");
+    letter-spacing: -0.011em;
+  }
+
+  /* Numbers that sit in a column or update live must not reflow as their
+     digits change — that jitter reads as instability in a readout the
+     viewer is trying to watch. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid theme("colors.accent");
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: theme("colors.accent-soft");
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-surface border border-line rounded-card shadow-card;
+  }
+
+  .panel {
+    @apply bg-surface border border-line rounded-panel shadow-card;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5
+           text-sm font-medium transition-colors duration-150 disabled:opacity-40
+           disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn bg-accent text-white hover:bg-accent-dark;
+  }
+
+  .btn-ghost {
+    @apply btn border border-line-strong text-ink hover:bg-sunken;
+  }
+
+  .btn-quiet {
+    @apply btn text-ink-2 hover:bg-sunken;
+  }
+
+  .label {
+    @apply text-2xs font-semibold uppercase tracking-[0.08em] text-ink-3;
+  }
+
+  .hairline {
+    @apply border-t border-line;
+  }
+
+  /* Used wherever a value is genuinely absent rather than zero. Section
+     0.6: a clinician has to be able to tell "suppression index was 0.0"
+     from "suppression index was not measured", so unmeasured values get
+     their own visual treatment and are never rendered as a number. */
+  .not-measured {
+    @apply text-ink-3 italic;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

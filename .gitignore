@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+ENV/
+*.db
+*.sqlite3
+.env
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+.npm
+.eslintcache
+
+# ML artifacts (population_prior.pt is generated, not checked in blind)
+*.pt
+
+# Per-user fine-tune checkpoints and their manifests are derived from real
+# patient sessions. They are patient-derived model state and must never be
+# committed, shared, or attached to an issue.
+backend/ml/personalized/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Cached PhysioNet recordings used by ml/validation/. Public data, but a
+# dataset does not belong in the repo — re-fetch with
+# `python -m ml.validation.hrv_reference`. The derived JSON report IS
+# committed, so the calibration numbers travel with the code.
+backend/ml/validation/data/
+
