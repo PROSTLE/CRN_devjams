@@ -1,368 +1,630 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Lenis from "lenis";
 
 import { usePrefersReducedMotion } from "../lib/usePrefersReducedMotion";
-import { CHANNEL_COLORS, SUPPRESSION_DIVERGING } from "../lib/signals";
 
-// three.js is ~830 kB and only this scene and the glove need it. Lazy-loading
-// keeps it off the first paint of the hero copy.
-const InterviewScene = lazy(() => import("../components/landing/InterviewScene"));
+gsap.registerPlugin(ScrollTrigger);
 
 /**
- * pages/Landing.tsx — the orientation page.
+ * pages/Landing.tsx — Ultra-Smooth Editorial Video Scroll Experience
  *
- * GROUNDING
- * ---------
- * This is a marketing surface, but it inherits CRN's rule: nothing on it
- * states a fact that is not traceable to something real.
- *
- *  - The WHO figure and the 0.6%-of-waking-hours figure are the ones already
- *    in the build spec, reproduced with their attribution and not restated
- *    more dramatically.
- *  - The mechanics in the solution section (two channels, the suppression
- *    index, the three input streams) are real and implemented —
- *    `backend/ml/tension_utils.py`, Section 8 — so the copy uses them
- *    verbatim rather than reaching for a generic "AI-powered" description.
- *  - There is no achievements module, no user count, no accuracy claim and
- *    no "clinically validated" language, because none of those exist yet.
- *
- * # TODO(clarify) — content the team still owes this page. Deliberately left
- * OUT rather than filled with plausible placeholders:
- *   1. Final marketing title / tagline. The working title is the product
- *      name from the spec.
- *   2. Target audience. Clinicians, patients, investors/judges, or a mix?
- *      This decides the CTA structure — right now both CTAs are shown
- *      neutrally rather than one being promoted on a guess.
- *   3. Achievements. The module is absent, not stubbed. Add it when there is
- *      something real to put in it.
- *   4. The "Additional materials" slot. Not built; no placeholder shipped.
+ * Sequence Order:
+ * 1. gelo.mp4 (#hero-track)
+ * 2. 1-MERGE-Videobolt.net.mp4 (#after-hero-track)
+ * 3. Blue_ink_writing_on_paper.mp4 (#ink-track)
  */
-
-/** The beat table, kept in one place so the copy, the aria text and the
- *  scene's progress thresholds cannot drift apart. */
-const BEATS = [
-  {
-    from: 0.0,
-    to: 0.14,
-    title: "A clinical interview",
-    body: "Forty-five minutes a week. Someone asks how you have been, and you answer.",
-    alt: "Two people sit across a table in a plain room. One holds a microphone; the other sits with his hands on the table.",
-  },
-  {
-    from: 0.14,
-    to: 0.36,
-    title: "He says he's fine",
-    body: "Composed posture, level voice. A camera reads shoulder elevation, forward head, wrist velocity — and finds very little.",
-    alt: "The camera moves in on the seated man's face. He looks calm, and a bead of sweat runs down his temple.",
-  },
-  {
-    from: 0.36,
-    to: 0.6,
-    title: "Underneath, he isn't",
-    body: "Heart rate up, variability down. Autonomic load a conversation cannot hear and a webcam cannot see.",
-    alt: "The view passes through his chest. His heart is beating quickly.",
-  },
-  {
-    from: 0.6,
-    to: 0.76,
-    title: "And his hand is gripping",
-    body: "Below the table, out of everyone's eyeline. Four flex sensors and an IMU read what the room does not.",
-    alt: "The camera drops to his gloved hand resting on the table. The fingers tighten, and sensors along them light up.",
-  },
-  {
-    from: 0.76,
-    to: 0.9,
-    title: "The gap between them",
-    body: "suppression_index = composite_glove_tension − tension_pose. Calm on camera, activated underneath.",
-    alt: "Two lines, one from his chest and one from his hand, draw together into a single point.",
-  },
-  {
-    from: 0.9,
-    to: 1.0,
-    title: "That divergence is the signal",
-    body: "It is what CRN measures, and what it hands to a clinician.",
-    alt: "The camera pulls back to the room, with the merged signal held at the centre.",
-  },
-];
-
-function beatFor(p: number) {
-  return BEATS.find((b) => p >= b.from && p < b.to) ?? BEATS[BEATS.length - 1];
-}
 
 export default function Landing() {
   const reducedMotion = usePrefersReducedMotion();
-  const [progress, setProgress] = useState(0);
-  const [webglOk, setWebglOk] = useState(true);
-  const pinRef = useRef<HTMLDivElement>(null);
 
-  // Feature-detect WebGL once. Some devices genuinely cannot run the scene,
-  // and a blank canvas is worse than an honest static alternative.
-  useEffect(() => {
-    try {
-      const c = document.createElement("canvas");
-      setWebglOk(!!(c.getContext("webgl2") || c.getContext("webgl")));
-    } catch {
-      setWebglOk(false);
-    }
-  }, []);
+  const mainRef = useRef<HTMLDivElement>(null);
 
-  // Scroll progress across the pinned section. Native sticky positioning
-  // rather than a scroll-hijacking library: it keeps the page scrollable the
-  // way every other page is, lets the DOM copy overlays sit in normal flow,
-  // and adds no dependency.
+  // Video Element Refs
+  const heroVideoRef = useRef<HTMLVideoElement>(null);
+  const afterVideoRef = useRef<HTMLVideoElement>(null);
+  const inkVideoRef = useRef<HTMLVideoElement>(null);
+
+  // Track & Container Refs
+  const heroTrackRef = useRef<HTMLDivElement>(null);
+  const heroContainerRef = useRef<HTMLDivElement>(null);
+  const heroFlashRef = useRef<HTMLDivElement>(null);
+
+  const afterTrackRef = useRef<HTMLDivElement>(null);
+  const afterContainerRef = useRef<HTMLDivElement>(null);
+  const afterFlashRef = useRef<HTMLDivElement>(null);
+
+  const inkTrackRef = useRef<HTMLDivElement>(null);
+  const inkContainerRef = useRef<HTMLDivElement>(null);
+
+  // Text Stage Refs (Hero)
+  const heroStage1Ref = useRef<HTMLDivElement>(null);
+  const heroStage2Ref = useRef<HTMLDivElement>(null);
+  const heroStage3Ref = useRef<HTMLDivElement>(null);
+  const heroStage4Ref = useRef<HTMLDivElement>(null);
+
+  // Text Stage Refs (After-Hero)
+  const afterStage1Ref = useRef<HTMLDivElement>(null);
+  const afterStage2Ref = useRef<HTMLDivElement>(null);
+  const afterStage3Ref = useRef<HTMLDivElement>(null);
+
+  // Target and Current scrub positions (seconds)
+  const heroTarget = useRef(0);
+  const heroCurrent = useRef(0);
+  const afterTarget = useRef(0);
+  const afterCurrent = useRef(0);
+  const inkTarget = useRef(0);
+  const inkCurrent = useRef(0);
+
+  // Seeking locks to prevent hardware decoder queue congestion
+  const heroSeeking = useRef(false);
+  const afterSeeking = useRef(false);
+  const inkSeeking = useRef(false);
+
+  // Video Durations
+  const [durations, setDurations] = useState({ hero: 0, after: 0, ink: 0 });
+
+  const [videoSrcs, setVideoSrcs] = useState<{
+    hero: string;
+    after: string;
+    ink: string;
+  }>({
+    hero: "/gelo.mp4",
+    after: "/1-MERGE-Videobolt.net.mp4",
+    ink: "/Blue_ink_writing_on_paper.mp4",
+  });
+
+  // 1. In-Memory Video Preloading as Blobs for instant seeks
   useEffect(() => {
-    const el = pinRef.current;
-    if (!el) return;
-    let raf = 0;
-    const onScroll = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        const rect = el.getBoundingClientRect();
-        const total = rect.height - window.innerHeight;
-        if (total <= 0) return;
-        setProgress(Math.max(0, Math.min(1, -rect.top / total)));
-      });
+    let isCancelled = false;
+
+    const loadBlob = async (url: string) => {
+      try {
+        const res = await fetch(encodeURI(url));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        return URL.createObjectURL(blob);
+      } catch (e) {
+        console.warn("Direct video URL fallback for:", url, e);
+        return url;
+      }
     };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+
+    Promise.all([
+      loadBlob("/gelo.mp4"),
+      loadBlob("/1-MERGE-Videobolt.net.mp4"),
+      loadBlob("/Blue_ink_writing_on_paper.mp4"),
+    ]).then(([heroUrl, afterUrl, inkUrl]) => {
+      if (!isCancelled) {
+        setVideoSrcs({
+          hero: heroUrl,
+          after: afterUrl,
+          ink: inkUrl,
+        });
+      }
+    });
+
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      if (raf) cancelAnimationFrame(raf);
+      isCancelled = true;
     };
   }, []);
 
-  const beat = beatFor(progress);
-  const showScene = webglOk && !reducedMotion;
+  // Prime initial frame & refresh ScrollTrigger on metadata load
+  const handleLoadedMetadata = (key: "hero" | "after" | "ink", el: HTMLVideoElement) => {
+    if (el && !isNaN(el.duration) && el.duration > 0) {
+      setDurations((prev) => ({ ...prev, [key]: el.duration }));
+      try {
+        el.pause();
+        el.currentTime = 0.001;
+      } catch {}
+      ScrollTrigger.refresh();
+    }
+  };
 
-  return (
-    <div>
-      {/* ---------------- Hero ---------------- */}
-      <section className="mx-auto w-full max-w-[1680px] px-6 xl:px-10 pt-20 pb-24">
-        <div className="max-w-3xl">
-          <p className="label">Cognitive Resilience Nexus</p>
-          <h1 className="text-4xl sm:text-5xl font-display leading-[1.08] tracking-tight mt-3">
-            The week your clinician never sees.
-          </h1>
-          <p className="text-lg text-ink-2 mt-5 leading-relaxed">
-            A daily 10–15 minute check-in that gives clinicians structured, evidence-grounded
-            signal about the 99.4% of the week they never see.
-          </p>
-          <p className="text-sm text-ink-3 mt-4 leading-relaxed max-w-2xl">
-            India has roughly 0.3 psychiatrists per 100,000 people (WHO, 2021), and standard
-            clinical care — a 45–60 minute session once a week — covers less than 0.6% of a
-            patient's waking hours.
-          </p>
+  // 2. Lenis Smooth Scroll + Hardware-Synced Video Scrubbing Loop
+  useEffect(() => {
+    if (reducedMotion) return;
 
-          <div className="flex flex-wrap items-center gap-3 mt-8">
-            <Link to="/checkin" className="btn-primary !px-6 !py-3">
-              Start a check-in
-            </Link>
-            <Link to="/clinician" className="btn-ghost !px-6 !py-3">
-              Clinician dashboard
-            </Link>
-            <Link to="/device" className="btn-quiet !px-5 !py-3 !text-sm">
-              See the hardware
-            </Link>
-          </div>
+    // High-performance Lenis smooth scroll
+    const lenis = new Lenis({
+      lerp: 0.09,
+      wheelMultiplier: 0.9,
+      smoothWheel: true,
+    });
 
-          <p className="text-xs text-ink-3 mt-6 max-w-2xl leading-relaxed">
-            CRN observes, structures and communicates. It does not diagnose, does not treat, and
-            is not a medical device.
-          </p>
-        </div>
+    lenis.on("scroll", ScrollTrigger.update);
 
-        <div className="mt-16 flex items-center gap-2 text-ink-3">
-          <span className={`text-xs ${reducedMotion ? "" : "animate-soft-pulse"}`}>
-            Scroll to see how it works
-          </span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-        </div>
-      </section>
+    const tickerCallback = (time: number) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(tickerCallback);
+    gsap.ticker.lagSmoothing(0);
 
-      {/* ---------------- Pinned scroll scene ---------------- */}
-      <div ref={pinRef} className="relative" style={{ height: showScene ? "420vh" : "auto" }}>
-        <div
-          className={
-            showScene
-              ? "sticky top-14 h-[calc(100vh-3.5rem)] overflow-hidden"
-              : "relative py-16"
+    // Continuous Sub-Frame RAF loop with decoder backpressure management
+    let rafId: number;
+    const applyScrub = () => {
+      // 1. Hero Video (gelo.mp4)
+      const hVid = heroVideoRef.current;
+      if (hVid && !isNaN(hVid.duration) && hVid.duration > 0) {
+        const target = Math.max(0, Math.min(hVid.duration - 0.02, heroTarget.current));
+        const diff = target - heroCurrent.current;
+        if (Math.abs(diff) > 0.002) {
+          heroCurrent.current += diff * 0.28;
+          if (!heroSeeking.current && !hVid.seeking) {
+            heroSeeking.current = true;
+            hVid.currentTime = heroCurrent.current;
           }
+        }
+      }
+
+      // 2. After-Hero Video (1-MERGE)
+      const aVid = afterVideoRef.current;
+      if (aVid && !isNaN(aVid.duration) && aVid.duration > 0) {
+        const target = Math.max(0, Math.min(aVid.duration - 0.02, afterTarget.current));
+        const diff = target - afterCurrent.current;
+        if (Math.abs(diff) > 0.002) {
+          afterCurrent.current += diff * 0.28;
+          if (!afterSeeking.current && !aVid.seeking) {
+            afterSeeking.current = true;
+            aVid.currentTime = afterCurrent.current;
+          }
+        }
+      }
+
+      // 3. Ink Video (Blue ink writing on paper)
+      const iVid = inkVideoRef.current;
+      if (iVid && !isNaN(iVid.duration) && iVid.duration > 0) {
+        const target = Math.max(0, Math.min(iVid.duration - 0.02, inkTarget.current));
+        const diff = target - inkCurrent.current;
+        if (Math.abs(diff) > 0.002) {
+          inkCurrent.current += diff * 0.28;
+          if (!inkSeeking.current && !iVid.seeking) {
+            inkSeeking.current = true;
+            iVid.currentTime = inkCurrent.current;
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(applyScrub);
+    };
+
+    rafId = requestAnimationFrame(applyScrub);
+
+    // GSAP ScrollTrigger Context
+    const ctx = gsap.context(() => {
+      // ---------------- 1. HERO TRACK (gelo.mp4) ----------------
+      if (heroTrackRef.current && heroContainerRef.current) {
+        const heroTl = gsap.timeline({
+          scrollTrigger: {
+            trigger: heroTrackRef.current,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: true,
+            pin: heroContainerRef.current,
+            pinSpacing: true,
+            anticipatePin: 1,
+            onUpdate: (self) => {
+              const p = self.progress;
+              const dur = heroVideoRef.current?.duration || durations.hero || 5.0;
+              const videoProgress = Math.min(1, Math.max(0, p / 0.8));
+              heroTarget.current = videoProgress * (dur * 0.98);
+            },
+          },
+        });
+
+        // Stage 1 (0.00 -> 0.22)
+        heroTl.fromTo(
+          heroStage1Ref.current,
+          { opacity: 1, y: 0 },
+          { opacity: 0, y: -20, duration: 0.12, ease: "power1.in" },
+          0.08
+        );
+
+        // Stage 2 (0.22 -> 0.46)
+        heroTl.fromTo(
+          heroStage2Ref.current,
+          { opacity: 0, y: 25 },
+          { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" },
+          0.18
+        );
+        heroTl.to(
+          heroStage2Ref.current,
+          { opacity: 0, y: -20, duration: 0.12, ease: "power1.in" },
+          0.38
+        );
+
+        // Stage 3 (0.46 -> 0.70)
+        heroTl.fromTo(
+          heroStage3Ref.current,
+          { opacity: 0, y: 25 },
+          { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" },
+          0.44
+        );
+        heroTl.to(
+          heroStage3Ref.current,
+          { opacity: 0, y: -20, duration: 0.12, ease: "power1.in" },
+          0.62
+        );
+
+        // Stage 4 (0.70 -> 0.84)
+        heroTl.fromTo(
+          heroStage4Ref.current,
+          { opacity: 0, y: 25 },
+          { opacity: 1, y: 0, duration: 0.1, ease: "power2.out" },
+          0.66
+        );
+        heroTl.to(
+          heroStage4Ref.current,
+          { opacity: 0, y: -15, duration: 0.08, ease: "power1.in" },
+          0.80
+        );
+
+        // Zoom into laptop screen at 80%
+        if (heroVideoRef.current) {
+          heroTl.fromTo(
+            heroVideoRef.current,
+            { scale: 1.08, transformOrigin: "50% 48%" },
+            { scale: 4.2, duration: 0.2, ease: "power2.inOut" },
+            0.80
+          );
+        }
+
+        // White Flash Transition (88% -> 100%)
+        if (heroFlashRef.current) {
+          heroTl.fromTo(
+            heroFlashRef.current,
+            { opacity: 0 },
+            { opacity: 1, duration: 0.12, ease: "power3.in" },
+            0.88
+          );
+        }
+      }
+
+      // ---------------- 2. AFTER-HERO TRACK (1-MERGE) ----------------
+      if (afterTrackRef.current && afterContainerRef.current) {
+        const afterTl = gsap.timeline({
+          scrollTrigger: {
+            trigger: afterTrackRef.current,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: true,
+            pin: afterContainerRef.current,
+            pinSpacing: true,
+            anticipatePin: 1,
+            onUpdate: (self) => {
+              const p = self.progress;
+              const dur = afterVideoRef.current?.duration || durations.after || 6.0;
+              afterTarget.current = p * (dur * 0.98);
+            },
+          },
+        });
+
+        // Flash reveal overlay
+        if (afterFlashRef.current) {
+          afterTl.fromTo(
+            afterFlashRef.current,
+            { opacity: 1 },
+            { opacity: 0, duration: 0.12, ease: "power2.out" },
+            0.0
+          );
+        }
+
+        // Stage 1 (0.06 -> 0.36)
+        afterTl.fromTo(
+          afterStage1Ref.current,
+          { opacity: 0, y: 25 },
+          { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" },
+          0.06
+        );
+        afterTl.to(
+          afterStage1Ref.current,
+          { opacity: 0, y: -20, duration: 0.12, ease: "power1.in" },
+          0.32
+        );
+
+        // Stage 2 (0.36 -> 0.66)
+        afterTl.fromTo(
+          afterStage2Ref.current,
+          { opacity: 0, y: 25 },
+          { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" },
+          0.36
+        );
+        afterTl.to(
+          afterStage2Ref.current,
+          { opacity: 0, y: -20, duration: 0.12, ease: "power1.in" },
+          0.62
+        );
+
+        // Stage 3 (0.66 -> 0.96)
+        afterTl.fromTo(
+          afterStage3Ref.current,
+          { opacity: 0, y: 25 },
+          { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" },
+          0.66
+        );
+        afterTl.to(
+          afterStage3Ref.current,
+          { opacity: 0, y: -20, duration: 0.1, ease: "power1.in" },
+          0.92
+        );
+      }
+
+      // ---------------- 3. CLINICAL SYNTHESIS TRACK (Blue ink writing) ----------------
+      if (inkTrackRef.current && inkContainerRef.current) {
+        gsap.timeline({
+          scrollTrigger: {
+            trigger: inkTrackRef.current,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: true,
+            pin: inkContainerRef.current,
+            pinSpacing: true,
+            anticipatePin: 1,
+            onUpdate: (self) => {
+              const p = self.progress;
+              const dur = inkVideoRef.current?.duration || durations.ink || 5.0;
+              inkTarget.current = p * (dur * 0.98);
+            },
+          },
+        });
+      }
+    }, mainRef);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ctx.revert();
+      gsap.ticker.remove(tickerCallback);
+      lenis.destroy();
+    };
+  }, [reducedMotion, durations]);
+
+  return (
+    <div ref={mainRef} className="relative bg-[#0E1415] text-[#CFD0CD] selection:bg-[#2B3738] selection:text-white">
+      {/* ---------------- 1. HERO TRACK (gelo.mp4) ---------------- */}
+      <section
+        id="hero-track"
+        ref={heroTrackRef}
+        className="relative w-full"
+        style={{ height: reducedMotion ? "auto" : "450vh" }}
+      >
+        <div
+          ref={heroContainerRef}
+          className={`${
+            reducedMotion ? "relative min-h-screen py-24" : "h-screen w-full"
+          } overflow-hidden bg-[#0E1415] relative flex items-start`}
         >
-          {showScene ? (
-            <>
-              <Suspense
-                fallback={
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <p className="text-xs text-ink-3">Loading the scene…</p>
-                  </div>
-                }
+          {/* Background Video */}
+          <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+            <video
+              ref={heroVideoRef}
+              src={videoSrcs.hero}
+              playsInline
+              muted
+              preload="auto"
+              onLoadedMetadata={(e) => handleLoadedMetadata("hero", e.currentTarget)}
+              onSeeked={() => {
+                heroSeeking.current = false;
+              }}
+              className="scrub-video scale-[1.08] transition-transform will-change-transform"
+            />
+            <div className="absolute inset-0 subtle-side-vignette pointer-events-none" />
+            <div className="absolute inset-0 subtle-left-atmosphere pointer-events-none" />
+          </div>
+
+          {/* Staggered Narrative Overlays */}
+          <div className="relative z-10 w-full max-w-[1680px] mx-auto px-8 sm:px-14 lg:px-20 pt-32 sm:pt-36 lg:pt-40 pointer-events-none">
+            <div className="relative max-w-2xl min-h-[360px]">
+              {/* Stage 1 */}
+              <div ref={heroStage1Ref} className="absolute top-0 left-0 w-full pointer-events-auto">
+                <span className="font-sans-ui text-[11px] font-medium uppercase tracking-[0.22em] text-[#8E9F97] mb-3 block">
+                  COGNITIVE RESILIENCE NEXUS
+                </span>
+                <h1 className="text-4xl sm:text-5xl lg:text-[62px] font-editorial font-normal leading-[1.06] tracking-[-0.015em] text-[#E8EAE6] editorial-shadow">
+                  The week your clinician<br />
+                  never sees.
+                </h1>
+                <p className="mt-5 text-sm sm:text-[15px] font-sans-ui text-[#9CA9A3] leading-[1.65] max-w-[490px] font-normal editorial-shadow">
+                  A daily 10–15 minute check-in that gives clinicians structured, evidence-grounded
+                  signal about the 99.4% of the week they never see.
+                </p>
+              </div>
+
+              {/* Stage 2 (The Care Gap / 0.6%) */}
+              <div
+                ref={heroStage2Ref}
+                className={`absolute top-0 left-0 w-full ${reducedMotion ? "" : "opacity-0"} pointer-events-auto`}
               >
-                <div className="absolute inset-0">
-                  <InterviewScene progress={progress} reducedMotion={reducedMotion} />
+                <span className="font-sans-ui text-[11px] font-medium uppercase tracking-[0.22em] text-[#8E9F97] mb-2.5 block">
+                  THE CARE GAP
+                </span>
+                <div className="font-editorial text-6xl sm:text-7xl lg:text-[84px] font-normal leading-none text-[#E7E8E4] tracking-tight mb-2.5">
+                  0.6%
                 </div>
-              </Suspense>
-
-              {/* Copy overlay — normal DOM, not drawn into the canvas, so it
-                  is selectable and readable by a screen reader. */}
-              <div className="absolute inset-x-0 bottom-0 pointer-events-none">
-                <div className="mx-auto w-full max-w-[1680px] px-6 xl:px-10 pb-14">
-                  <div className="max-w-md rounded-panel border border-line bg-surface/85 backdrop-blur-md shadow-card p-5">
-                    <p className="label">
-                      Beat {BEATS.indexOf(beat) + 1} of {BEATS.length}
-                    </p>
-                    <h2 className="text-xl font-display mt-1.5 leading-tight">{beat.title}</h2>
-                    <p className="text-sm text-ink-2 mt-1.5 leading-relaxed">{beat.body}</p>
-                  </div>
-                  {/* Progress rail */}
-                  <div className="mt-4 flex gap-1.5 max-w-md" aria-hidden="true">
-                    {BEATS.map((b) => (
-                      <span
-                        key={b.from}
-                        className={`h-0.5 flex-1 rounded-full transition-colors ${
-                          progress >= b.from ? "bg-accent" : "bg-line"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
+                <div className="w-24 h-[1px] bg-[#55443A]/80 mb-4" />
+                <h2 className="text-2xl sm:text-3xl lg:text-[36px] font-editorial font-normal leading-[1.14] tracking-[-0.01em] text-[#E7E8E4] editorial-shadow">
+                  Standard clinical care covers less than<br />
+                  0.6% of a patient’s waking hours.
+                </h2>
+                <p className="mt-4 text-xs sm:text-[14px] font-sans-ui text-[#9CA9A3] leading-[1.65] max-w-[480px] font-normal editorial-shadow">
+                  India has roughly 0.3 psychiatrists per 100,000 people (WHO, 2021), and standard clinical care —
+                  a 45–60 minute session once a week — leaves the remaining 99.4% unobserved.
+                </p>
               </div>
 
-              {/* Non-visual alternative. A <canvas> is invisible to a screen
-                  reader, so each beat announces itself as it becomes current. */}
-              <p className="sr-only" aria-live="polite">
-                {beat.title}. {beat.alt} {beat.body}
-              </p>
-            </>
-          ) : (
-            /* Reduced-motion / no-WebGL path: the same six beats as static
-               text. Not a degraded teaser — the whole sequence, readable. */
-            <div className="mx-auto w-full max-w-[1680px] px-6 xl:px-10">
-              <p className="label">How it works</p>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 mt-4">
-                {BEATS.map((b, i) => (
-                  <div key={b.from} className="panel p-5">
-                    <p className="label">Step {i + 1}</p>
-                    <h2 className="text-lg font-display mt-1.5 leading-tight">{b.title}</h2>
-                    <p className="text-sm text-ink-2 mt-1.5 leading-relaxed">{b.body}</p>
-                    <p className="text-xs text-ink-3 mt-2 leading-relaxed">{b.alt}</p>
-                  </div>
-                ))}
+              {/* Stage 3 (Device & Signals) */}
+              <div
+                ref={heroStage3Ref}
+                className={`absolute top-0 left-0 w-full ${reducedMotion ? "" : "opacity-0"} pointer-events-auto`}
+              >
+                <span className="font-sans-ui text-[11px] font-medium uppercase tracking-[0.22em] text-[#8E9F97] mb-3.5 block">
+                  DEVICE & SIGNALS
+                </span>
+                <h2 className="text-3xl sm:text-5xl lg:text-[54px] font-editorial font-normal leading-[1.08] tracking-[-0.015em] text-[#E7E8E4] editorial-shadow">
+                  Structured longitudinal<br />
+                  telemetry.
+                </h2>
+                <p className="mt-5 text-xs sm:text-[14px] font-sans-ui text-[#9CA9A3] leading-[1.65] max-w-[490px] font-normal editorial-shadow">
+                  Continuous passive & active signal capture translates everyday behavioral patterns into structured
+                  clinical insight before the next appointment.
+                </p>
               </div>
-              <p className="text-xs text-ink-3 mt-5">
-                {reducedMotion
-                  ? "Animation is off because your system is set to reduce motion."
-                  : "Your browser does not support WebGL, so the animated scene has been replaced with its text."}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
 
-      {/* ---------------- Solution reveal ---------------- */}
-      <section className="mx-auto w-full max-w-[1680px] px-6 xl:px-10 py-24">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center">
-          <div>
-            <p className="label">The signal</p>
-            <h2 className="text-3xl font-display leading-tight mt-3">
-              Two channels, and the gap between them.
-            </h2>
-            <p className="text-base text-ink-2 mt-4 leading-relaxed">
-              CRN reads two channels at once: what a webcam sees in your posture, and what a
-              wearable glove reads in your physiology. The gap between them — calm on camera,
-              activated underneath — is a pattern no single-channel system can see.
-            </p>
-            <p className="text-sm text-ink-3 mt-4 leading-relaxed">
-              A suppression event is logged only when four independently measured conditions hold
-              at the same moment: low fidget, high clench, high HRV tension, and low postural
-              tension. Not one blended score — a conjunction, because that specific pattern is
-              what carries the meaning.
-            </p>
-            <div className="flex flex-wrap gap-3 mt-7">
-              <Link to="/device" className="btn-primary !px-5 !py-2.5">
-                Watch it run
-              </Link>
-              <Link to="/vision" className="btn-ghost !px-5 !py-2.5">
-                See the camera logic
-              </Link>
+              {/* Stage 4 (Responsible AI in Healthcare) */}
+              <div
+                ref={heroStage4Ref}
+                className={`absolute top-0 left-0 w-full ${reducedMotion ? "" : "opacity-0"} pointer-events-auto`}
+              >
+                <span className="font-sans-ui text-[11px] font-medium uppercase tracking-[0.22em] text-[#8E9F97] mb-3.5 block">
+                  RESPONSIBLE AI IN HEALTHCARE
+                </span>
+                <h2 className="text-3xl sm:text-5xl lg:text-[54px] font-editorial font-normal leading-[1.08] tracking-[-0.015em] text-[#E7E8E4] editorial-shadow">
+                  Empowering clinicians.<br />
+                  Grounding outcomes.
+                </h2>
+                <p className="mt-5 text-xs sm:text-[14px] font-sans-ui text-[#9CA9A3] leading-[1.65] max-w-[480px] font-normal editorial-shadow">
+                  CRN observes, structures and communicates. It does not diagnose, does not treat, and is not a medical device.
+                </p>
+              </div>
             </div>
           </div>
 
-          {/* The same visual language as beat 5, in 2D. */}
-          <div className="panel p-7">
-            <ChannelDiagram />
-            <p className="font-mono text-xs text-ink-2 mt-5 text-center">
-              suppression_index = composite_glove_tension − tension_pose
-            </p>
-            <p className="text-2xs text-ink-3 mt-2 text-center leading-relaxed">
-              The formula the backend actually computes, in{" "}
-              <code className="font-mono">ml/tension_utils.py</code> — not a simplification for
-              the page.
-            </p>
+          {/* Hero Transition Flash Overlay */}
+          <div
+            id="hero-flash"
+            ref={heroFlashRef}
+            className="absolute inset-0 z-30 pointer-events-none opacity-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-white via-[#CFD0CD] to-white"
+          />
+        </div>
+      </section>
+
+      {/* ---------------- 2. AFTER-HERO TRACK (1-MERGE) ---------------- */}
+      <section
+        id="after-hero-track"
+        ref={afterTrackRef}
+        className="relative w-full"
+        style={{ height: reducedMotion ? "auto" : "450vh" }}
+      >
+        <div
+          ref={afterContainerRef}
+          className={`${
+            reducedMotion ? "relative min-h-screen py-24" : "h-screen w-full"
+          } overflow-hidden bg-[#0E1415] relative flex items-start`}
+        >
+          {/* Background Video */}
+          <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+            <video
+              ref={afterVideoRef}
+              src={videoSrcs.after}
+              playsInline
+              muted
+              preload="auto"
+              onLoadedMetadata={(e) => handleLoadedMetadata("after", e.currentTarget)}
+              onSeeked={() => {
+                afterSeeking.current = false;
+              }}
+              className="scrub-video scale-[1.15] transition-transform will-change-transform"
+            />
+            <div className="absolute inset-0 subtle-side-vignette pointer-events-none" />
+            <div className="absolute inset-0 subtle-left-atmosphere pointer-events-none" />
+          </div>
+
+          {/* After-Hero Flash Reveal Overlay */}
+          <div
+            id="after-flash"
+            ref={afterFlashRef}
+            className="absolute inset-0 z-30 pointer-events-none bg-white opacity-0 transition-opacity"
+          />
+
+          {/* Staggered Narrative Overlays */}
+          <div className="relative z-10 w-full max-w-[1680px] mx-auto px-8 sm:px-14 lg:px-20 pt-32 sm:pt-36 lg:pt-40 pointer-events-none">
+            <div className="relative max-w-2xl min-h-[360px]">
+              {/* Narrative Stage 1 */}
+              <div ref={afterStage1Ref} className="absolute top-0 left-0 w-full pointer-events-auto">
+                <span className="font-sans-ui text-[11px] font-medium uppercase tracking-[0.22em] text-[#8E9F97] mb-3.5 block">
+                  THE UNHEARD SIGNAL
+                </span>
+                <h2 className="text-3xl sm:text-5xl lg:text-[54px] font-editorial font-normal leading-[1.08] tracking-[-0.015em] text-[#E7E8E4] editorial-shadow">
+                  Measuring What People<br />
+                  Hold Back.
+                </h2>
+                <p className="mt-5 text-xs sm:text-[14px] font-sans-ui text-[#9CA9A3] leading-[1.65] max-w-[480px] font-normal editorial-shadow">
+                  Quantifying physiological suppression when calm external posture masks internal autonomic strain.
+                </p>
+              </div>
+
+              {/* Narrative Stage 2 */}
+              <div
+                ref={afterStage2Ref}
+                className={`absolute top-0 left-0 w-full ${reducedMotion ? "" : "opacity-0"} pointer-events-auto`}
+              >
+                <span className="font-sans-ui text-[11px] font-medium uppercase tracking-[0.22em] text-[#8E9F97] mb-3.5 block">
+                  LIQUID NEURAL CONTINUITY
+                </span>
+                <h2 className="text-3xl sm:text-5xl lg:text-[54px] font-editorial font-normal leading-[1.08] tracking-[-0.015em] text-[#E7E8E4] editorial-shadow">
+                  Continuous Mind<br />
+                  Modeling.
+                </h2>
+                <p className="mt-5 text-xs sm:text-[14px] font-sans-ui text-[#9CA9A3] leading-[1.65] max-w-[480px] font-normal editorial-shadow">
+                  Closed-form Continuous-time (CfC) neural models adapt to patient-specific trajectories across irregular
+                  intervals without discrete sampling artifacts.
+                </p>
+              </div>
+
+              {/* Narrative Stage 3 */}
+              <div
+                ref={afterStage3Ref}
+                className={`absolute top-0 left-0 w-full ${reducedMotion ? "" : "opacity-0"} pointer-events-auto`}
+              >
+                <span className="font-sans-ui text-[11px] font-medium uppercase tracking-[0.22em] text-[#8E9F97] mb-3.5 block">
+                  CLINICAL DECISION SUPPORT
+                </span>
+                <h2 className="text-3xl sm:text-5xl lg:text-[54px] font-editorial font-normal leading-[1.08] tracking-[-0.015em] text-[#E7E8E4] editorial-shadow">
+                  The 99.4% Therapy<br />
+                  Cannot Reach.
+                </h2>
+                <p className="mt-5 text-xs sm:text-[14px] font-sans-ui text-[#9CA9A3] leading-[1.65] max-w-[480px] font-normal editorial-shadow">
+                  Structured longitudinal synthesis and early decompensation detection delivered directly to the
+                  clinician dashboard for timely, targeted intervention.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/*
-        "Additional materials" section is deliberately not built. Per the
-        spec's own non-goals, no placeholder content ships for a slot whose
-        content has not been decided.
-      */}
+      {/* ---------------- 3. CLINICAL SYNTHESIS TRACK (Blue ink writing on paper) ---------------- */}
+      <section
+        id="ink-track"
+        ref={inkTrackRef}
+        className="relative w-full"
+        style={{ height: reducedMotion ? "auto" : "450vh" }}
+      >
+        <div
+          ref={inkContainerRef}
+          className={`${
+            reducedMotion ? "relative min-h-screen py-24" : "h-screen w-full"
+          } overflow-hidden bg-[#0E1415] relative flex items-center justify-center`}
+        >
+          {/* Background Video (Blue ink writing on paper) */}
+          <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+            <video
+              ref={inkVideoRef}
+              src={videoSrcs.ink}
+              playsInline
+              muted
+              preload="auto"
+              onLoadedMetadata={(e) => handleLoadedMetadata("ink", e.currentTarget)}
+              onSeeked={() => {
+                inkSeeking.current = false;
+              }}
+              className="scrub-video scale-[1.12] transition-transform will-change-transform"
+            />
+            <div className="absolute inset-0 subtle-side-vignette pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#0E1415]/40 via-transparent to-[#0E1415]/70 pointer-events-none" />
+          </div>
+        </div>
+      </section>
     </div>
-  );
-}
-
-/** The two channels merging, drawn with the same colours the app uses. */
-function ChannelDiagram() {
-  return (
-    <svg viewBox="0 0 320 180" className="w-full h-auto" role="img">
-      <title>Two input channels converging into the suppression index</title>
-      {/* Pose channel */}
-      <circle cx="46" cy="42" r="17" fill={CHANNEL_COLORS.pose} opacity={0.14} />
-      <circle cx="46" cy="42" r="6" fill={CHANNEL_COLORS.pose} />
-      <text x="72" y="38" fontSize="11" fill="#1B1B19" fontWeight="600">
-        Pose
-      </text>
-      <text x="72" y="51" fontSize="9" fill="#8B8A81">
-        webcam · 33 landmarks
-      </text>
-
-      {/* Glove channel */}
-      <circle cx="46" cy="138" r="17" fill={CHANNEL_COLORS.composite} opacity={0.14} />
-      <circle cx="46" cy="138" r="6" fill={CHANNEL_COLORS.composite} />
-      <text x="72" y="134" fontSize="11" fill="#1B1B19" fontWeight="600">
-        Glove
-      </text>
-      <text x="72" y="147" fontSize="9" fill="#8B8A81">
-        HRV · clench · fidget
-      </text>
-
-      {/* Converging paths */}
-      <path
-        d="M 52 48 C 130 70, 170 80, 236 88"
-        fill="none"
-        stroke={SUPPRESSION_DIVERGING.negative}
-        strokeWidth="2"
-        opacity={0.7}
-      />
-      <path
-        d="M 52 132 C 130 110, 170 98, 236 92"
-        fill="none"
-        stroke={SUPPRESSION_DIVERGING.positive}
-        strokeWidth="2"
-        opacity={0.7}
-      />
-
-      {/* The signal */}
-      <circle cx="248" cy="90" r="24" fill={SUPPRESSION_DIVERGING.positive} opacity={0.12} />
-      <circle cx="248" cy="90" r="9" fill={SUPPRESSION_DIVERGING.positive} />
-      <text x="248" y="132" fontSize="11" fill="#1B1B19" fontWeight="600" textAnchor="middle">
-        Suppression index
-      </text>
-    </svg>
   );
 }

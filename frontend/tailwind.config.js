@@ -60,10 +60,18 @@ export default {
         demo: "#8A5CF6",
         "demo-soft": "#F3EEFE",
         "demo-line": "#DDD0FB",
+        // --- Nexus Dark Editorial Palette --------------------------
+        "arsenic-dark": "#0E1415",
+        "arsenic": "#2B3738",
+        "almond": "#CFD0CD",
+        "morning-blue": "#8A9992",
+        "liver-chestnut": "#55443A",
       },
       fontFamily: {
-        display: ["Lora", "Georgia", "serif"],
-        sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
+        script: ["'Imperial Script'", "'Great Vibes'", "cursive"],
+        editorial: ["'Newsreader'", "'Fraunces'", "Georgia", "serif"],
+        display: ["'Newsreader'", "'Fraunces'", "Lora", "Georgia", "serif"],
+        sans: ["'Inter'", "'Plus Jakarta Sans'", "system-ui", "-apple-system", "sans-serif"],
         mono: ["'JetBrains Mono'", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       fontSize: {

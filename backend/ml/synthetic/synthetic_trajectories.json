@@ -13,7 +13,7 @@
         },
         {
           "session_number": 1,
-          "distortion_severity": 0.11093291917760037,
+          "distortion_severity": 0.11093291917760034,
           "merged_tension": 0.4394589959661402,
           "session_gap_hours": 24.0,
           "suppression_index": 0.131581402687652,
@@ -68,7 +68,7 @@
         {
           "session_number": 7,
           "distortion_severity": 0.23959560788041118,
-          "merged_tension": 0.20373627476930276,
+          "merged_tension": 0.20373627476930273,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.14420470992116993,
@@ -324,7 +324,7 @@
           "distortion_severity": 0.36075673769845695,
           "merged_tension": 0.2505007578400583,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.12773276660318042,
+          "suppression_index": 0.12773276660318045,
           "facial_tension": 0.3166565893563052,
           "resilience_target": 0.6029909505396996
         },
@@ -394,7 +394,7 @@
         {
           "session_number": 13,
           "distortion_severity": 0.24534904646633593,
-          "merged_tension": 0.3972488427322606,
+          "merged_tension": 0.3972488427322605,
           "session_gap_hours": 24.0,
           "suppression_index": 0.15400100600919442,
           "facial_tension": 0.4661812641791552,
@@ -585,7 +585,7 @@
         {
           "session_number": 4,
           "distortion_severity": 0.31646820983828505,
-          "merged_tension": 0.33480880569477983,
+          "merged_tension": 0.3348088056947798,
           "session_gap_hours": 24.0,
           "suppression_index": 0.038634765788881115,
           "facial_tension": 0.22166854340157288,
@@ -1027,7 +1027,7 @@
         },
         {
           "session_number": 23,
-          "distortion_severity": 0.15863587057529585,
+          "distortion_severity": 0.15863587057529588,
           "merged_tension": 0.32165781464405346,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
@@ -1110,7 +1110,7 @@
         },
         {
           "session_number": 2,
-          "distortion_severity": 0.1522660333574221,
+          "distortion_severity": 0.15226603335742211,
           "merged_tension": 0.42468609148951686,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
@@ -1210,7 +1210,7 @@
         {
           "session_number": 13,
           "distortion_severity": 0.3330838015846327,
-          "merged_tension": 0.5437594924492727,
+          "merged_tension": 0.5437594924492728,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.27626996430824147,
@@ -1428,7 +1428,7 @@
         {
           "session_number": 7,
           "distortion_severity": 0.2438313189699331,
-          "merged_tension": 0.49504206575201287,
+          "merged_tension": 0.4950420657520129,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.27615227454825847,
@@ -1620,7 +1620,7 @@
           "merged_tension": 0.35774974557427985,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.23817229216655322,
+          "facial_tension": 0.2381722921665532,
           "resilience_target": 0.6737182780362354
         },
         {
@@ -1654,7 +1654,7 @@
         },
         {
           "session_number": 2,
-          "distortion_severity": 0.19087073399634513,
+          "distortion_severity": 0.19087073399634508,
           "merged_tension": 0.24636480607762318,
           "session_gap_hours": 24.0,
           "suppression_index": 0.010021586545181142,
@@ -2319,7 +2319,7 @@
           "merged_tension": 0.22944930090719,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.43976529760320787,
+          "facial_tension": 0.4397652976032079,
           "resilience_target": 0.5559106719474488
         },
         {
@@ -2445,7 +2445,7 @@
           "merged_tension": 0.3989363734806304,
           "session_gap_hours": 24.0,
           "suppression_index": 0.13693478299767428,
-          "facial_tension": 0.12964277938722757,
+          "facial_tension": 0.1296427793872276,
           "resilience_target": 0.5278726361026523
         }
       ],
@@ -2854,7 +2854,7 @@
           "merged_tension": 0.3320350134346484,
           "session_gap_hours": 24.0,
           "suppression_index": 0.11144939949918464,
-          "facial_tension": 0.3807915858428313,
+          "facial_tension": 0.38079158584283135,
           "resilience_target": 0.6486157605203523
         },
         {
@@ -2877,7 +2877,7 @@
         },
         {
           "session_number": 17,
-          "distortion_severity": 0.36012405443721685,
+          "distortion_severity": 0.3601240544372168,
           "merged_tension": 0.23442646404285025,
           "session_gap_hours": 24.0,
           "suppression_index": 0.01298636575215737,
@@ -2949,7 +2949,7 @@
         },
         {
           "session_number": 25,
-          "distortion_severity": 0.37045601484471596,
+          "distortion_severity": 0.370456014844716,
           "merged_tension": 0.26881919292970663,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0003198793416877288,
@@ -2967,7 +2967,7 @@
         },
         {
           "session_number": 27,
-          "distortion_severity": 0.2499046572739052,
+          "distortion_severity": 0.24990465727390518,
           "merged_tension": 0.38909675785867864,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
@@ -3141,7 +3141,7 @@
         {
           "session_number": 16,
           "distortion_severity": 0.1539524543638438,
-          "merged_tension": 0.44219951214159725,
+          "merged_tension": 0.4421995121415973,
           "session_gap_hours": 24.0,
           "suppression_index": 0.3174233222600913,
           "facial_tension": 0.1717846182360241,
@@ -3616,12 +3616,12 @@
           "merged_tension": 0.44102894205206755,
           "session_gap_hours": 24.0,
           "suppression_index": 0.29043238618044237,
-          "facial_tension": 0.20020626326492094,
+          "facial_tension": 0.20020626326492091,
           "resilience_target": 0.5725004797860516
         },
         {
           "session_number": 9,
-          "distortion_severity": 0.22488850443217842,
+          "distortion_severity": 0.22488850443217845,
           "merged_tension": 0.08229657569218535,
           "session_gap_hours": 24.0,
           "suppression_index": 0.061051740902234634,
@@ -3857,7 +3857,7 @@
         },
         {
           "session_number": 5,
-          "distortion_severity": 0.37305308760525596,
+          "distortion_severity": 0.373053087605256,
           "merged_tension": 0.07076437432924809,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
@@ -3866,11 +3866,11 @@
         },
         {
           "session_number": 6,
-          "distortion_severity": 0.3840184809972283,
+          "distortion_severity": 0.38401848099722835,
           "merged_tension": 0.23103801264886978,
           "session_gap_hours": 24.0,
           "suppression_index": 0.20924295709711477,
-          "facial_tension": 0.18845471866892208,
+          "facial_tension": 0.18845471866892213,
           "resilience_target": 0.630365364732755
         },
         {
@@ -3902,7 +3902,7 @@
         },
         {
           "session_number": 10,
-          "distortion_severity": 0.38641146500291756,
+          "distortion_severity": 0.3864114650029176,
           "merged_tension": 0.27624861555652336,
           "session_gap_hours": 24.0,
           "suppression_index": 0.10645705292021518,
@@ -3984,7 +3984,7 @@
         {
           "session_number": 19,
           "distortion_severity": 0.26416443153958485,
-          "merged_tension": 0.21854795241205816,
+          "merged_tension": 0.21854795241205813,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.3046349052196722,
@@ -4031,7 +4031,7 @@
           "distortion_severity": 0.23760040282815226,
           "merged_tension": 0.4048470813542218,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.0019351857769808745,
+          "suppression_index": 0.0019351857769808675,
           "facial_tension": 0.34211611826907523,
           "resilience_target": 0.6589370615834411
         },
@@ -4124,7 +4124,7 @@
           "merged_tension": 0.28121968058075175,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.16080408822599632,
+          "facial_tension": 0.16080408822599634,
           "resilience_target": 0.6321504376455949
         },
         {
@@ -4558,7 +4558,7 @@
           "merged_tension": 0.42682235575710875,
           "session_gap_hours": 24.0,
           "suppression_index": 0.11436042000766995,
-          "facial_tension": 0.2336832620668874,
+          "facial_tension": 0.23368326206688736,
           "resilience_target": 0.6198014035764289
         },
         {
@@ -4637,7 +4637,7 @@
         },
         {
           "session_number": 1,
-          "distortion_severity": 0.3249711402964801,
+          "distortion_severity": 0.32497114029648017,
           "merged_tension": 0.4387121638729431,
           "session_gap_hours": 24.0,
           "suppression_index": 0.11346513729917507,
@@ -5227,7 +5227,7 @@
         {
           "session_number": 6,
           "distortion_severity": 0.32746555273329087,
-          "merged_tension": 0.26050315239578187,
+          "merged_tension": 0.2605031523957818,
           "session_gap_hours": 24.0,
           "suppression_index": 0.20406210052837997,
           "facial_tension": 0.1355419136417887,
@@ -5447,7 +5447,7 @@
           "distortion_severity": 0.4069027178363375,
           "merged_tension": 0.5307553525948326,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.0881979917303582,
+          "suppression_index": 0.08819799173035818,
           "facial_tension": 0.397994951639582,
           "resilience_target": 0.6967348833656564
         },
@@ -5467,7 +5467,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.23593307237560063,
           "facial_tension": 0.3693311679281158,
-          "resilience_target": 0.7006361115473795
+          "resilience_target": 0.7006361115473796
         },
         {
           "session_number": 3,
@@ -5543,7 +5543,7 @@
         },
         {
           "session_number": 11,
-          "distortion_severity": 0.21576751547552453,
+          "distortion_severity": 0.2157675154755245,
           "merged_tension": 0.4337126304212206,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
@@ -5697,7 +5697,7 @@
         {
           "session_number": 28,
           "distortion_severity": 0.4245737958830436,
-          "merged_tension": 0.21255654900550336,
+          "merged_tension": 0.21255654900550333,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.3493790775772748,
@@ -5725,7 +5725,7 @@
         },
         {
           "session_number": 1,
-          "distortion_severity": 0.22307457704948908,
+          "distortion_severity": 0.22307457704948905,
           "merged_tension": 0.3220463813513669,
           "session_gap_hours": 24.0,
           "suppression_index": 0.3262118597550883,
@@ -6590,7 +6590,7 @@
           "merged_tension": 0.356191531131679,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.20027427181069823,
+          "facial_tension": 0.2002742718106982,
           "resilience_target": 0.5924806809071524
         },
         {
@@ -6779,7 +6779,7 @@
           "merged_tension": 0.3608309590468697,
           "session_gap_hours": 24.0,
           "suppression_index": 0.16490708732658482,
-          "facial_tension": 0.18424924075361618,
+          "facial_tension": 0.18424924075361615,
           "resilience_target": 0.5811655473650554
         },
         {
@@ -6863,7 +6863,7 @@
           "distortion_severity": 0.43607928090737447,
           "merged_tension": 0.2752676513503558,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.032285471080637146,
+          "suppression_index": 0.03228547108063714,
           "facial_tension": 0.5712329461345578,
           "resilience_target": 0.5000897023702741
         },
@@ -7072,7 +7072,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.12885790051642929,
-          "resilience_target": 0.7924054523334754
+          "resilience_target": 0.7924054523334755
         }
       ],
       [
@@ -7189,7 +7189,7 @@
           "distortion_severity": 0.3470182787230623,
           "merged_tension": 0.42183255601859737,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.13775507061580133,
+          "suppression_index": 0.13775507061580136,
           "facial_tension": 0.605291658329359,
           "resilience_target": 0.5117254976996809
         },
@@ -7743,7 +7743,7 @@
           "merged_tension": 0.21051448421995517,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.34483056665632195,
+          "facial_tension": 0.3448305666563219,
           "resilience_target": 0.5234351005149485
         },
         {
@@ -8005,7 +8005,7 @@
           "distortion_severity": 0.42881451728506764,
           "merged_tension": 0.555182528408189,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.12521656598905478,
+          "suppression_index": 0.1252165659890548,
           "facial_tension": 0.37935034967751957,
           "resilience_target": 0.540440277196092
         },
@@ -8077,7 +8077,7 @@
           "distortion_severity": 0.20765152840632492,
           "merged_tension": 0.3355001528247234,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.022667851838322463,
+          "suppression_index": 0.022667851838322477,
           "facial_tension": 0.4675984065578978,
           "resilience_target": 0.6256872268527925
         },
@@ -8178,7 +8178,7 @@
           "distortion_severity": 0.4987232357554164,
           "merged_tension": 0.6173738523150754,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.18480281257594763,
+          "suppression_index": 0.18480281257594766,
           "facial_tension": 0.6597302562633041,
           "resilience_target": 0.3830154686870467
         },
@@ -8320,7 +8320,7 @@
         {
           "session_number": 17,
           "distortion_severity": 0.29156442926209336,
-          "merged_tension": 0.20887201373192887,
+          "merged_tension": 0.20887201373192885,
           "session_gap_hours": 24.0,
           "suppression_index": 0.20234099815201304,
           "facial_tension": 0.34593336782000256,
@@ -8538,7 +8538,7 @@
         {
           "session_number": 11,
           "distortion_severity": 0.40543841509656714,
-          "merged_tension": 0.3709028581951681,
+          "merged_tension": 0.37090285819516816,
           "session_gap_hours": 24.0,
           "suppression_index": 0.022530907690577827,
           "facial_tension": 0.23565205734552272,
@@ -8586,7 +8586,7 @@
           "merged_tension": 0.25827613309275854,
           "session_gap_hours": 24.0,
           "suppression_index": 0.22450152948954302,
-          "facial_tension": 0.24225408426816408,
+          "facial_tension": 0.24225408426816405,
           "resilience_target": 0.5370368569073581
         },
         {
@@ -8604,8 +8604,8 @@
           "merged_tension": 0.316230348061606,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.525311658428511,
-          "resilience_target": 0.5297328534007066
+          "facial_tension": 0.5253116584285111,
+          "resilience_target": 0.5297328534007065
         },
         {
           "session_number": 19,
@@ -8658,7 +8658,7 @@
           "merged_tension": 0.34046031707288454,
           "session_gap_hours": 24.0,
           "suppression_index": 0.1758477603458806,
-          "facial_tension": 0.19315509613057993,
+          "facial_tension": 0.1931550961305799,
           "resilience_target": 0.6504571020791837
         },
         {
@@ -8962,7 +8962,7 @@
         },
         {
           "session_number": 28,
-          "distortion_severity": 0.157407010196792,
+          "distortion_severity": 0.15740701019679199,
           "merged_tension": 0.31601901013032035,
           "session_gap_hours": 24.0,
           "suppression_index": 0.14791127733076034,
@@ -9482,7 +9482,7 @@
           "distortion_severity": 0.16485642079035098,
           "merged_tension": 0.25185927092982624,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.14627188656155363,
+          "suppression_index": 0.14627188656155365,
           "facial_tension": 0.17511601503421378,
           "resilience_target": 0.7623224322133173
         },
@@ -10236,7 +10236,7 @@
           "merged_tension": 0.44129468046543263,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.17333777069111234,
+          "facial_tension": 0.17333777069111228,
           "resilience_target": 0.6032302191076278
         },
         {
@@ -10334,7 +10334,7 @@
           "distortion_severity": 0.3108000859048998,
           "merged_tension": 0.3269967272891785,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.11170014623829173,
+          "suppression_index": 0.11170014623829176,
           "facial_tension": 0.2095055487230417,
           "resilience_target": 0.7943433238120177
         }
@@ -11302,7 +11302,7 @@
         },
         {
           "session_number": 16,
-          "distortion_severity": 0.24818646081612925,
+          "distortion_severity": 0.24818646081612927,
           "merged_tension": 0.39877637108749797,
           "session_gap_hours": 24.0,
           "suppression_index": 0.17341123323776925,
@@ -11402,15 +11402,15 @@
         {
           "session_number": 27,
           "distortion_severity": 0.3575451244642215,
-          "merged_tension": 0.31685390466482943,
+          "merged_tension": 0.3168539046648295,
           "session_gap_hours": 24.0,
           "suppression_index": 0.08002041887496072,
-          "facial_tension": 0.12993005851796763,
+          "facial_tension": 0.12993005851796766,
           "resilience_target": 0.7319265068027457
         },
         {
           "session_number": 28,
-          "distortion_severity": 0.1729179716656813,
+          "distortion_severity": 0.17291797166568132,
           "merged_tension": 0.2097120081220444,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
@@ -11588,7 +11588,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.23968858172318877,
-          "resilience_target": 0.5545583894657706
+          "resilience_target": 0.5545583894657705
         },
         {
           "session_number": 18,
@@ -11714,13 +11714,13 @@
           "distortion_severity": 0.6328411635388552,
           "merged_tension": 0.5856847508948047,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.2053378332182161,
+          "suppression_index": 0.20533783321821614,
           "facial_tension": 0.3615947552756673,
           "resilience_target": 0.3658222713589166
         },
         {
           "session_number": 2,
-          "distortion_severity": 0.3646237414267597,
+          "distortion_severity": 0.36462374142675974,
           "merged_tension": 0.5170902684025988,
           "session_gap_hours": 24.0,
           "suppression_index": 0.21282956189074478,
@@ -11756,7 +11756,7 @@
         },
         {
           "session_number": 6,
-          "distortion_severity": 0.30900484118995025,
+          "distortion_severity": 0.3090048411899503,
           "merged_tension": 0.3306948811276297,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
@@ -11813,7 +11813,7 @@
           "distortion_severity": 0.47625452645177757,
           "merged_tension": 0.3761281290455121,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.011377283536341848,
+          "suppression_index": 0.011377283536341834,
           "facial_tension": 0.40418501276062047,
           "resilience_target": 0.4216031988556029
         },
@@ -12209,7 +12209,7 @@
         {
           "session_number": 26,
           "distortion_severity": 0.2622957101333085,
-          "merged_tension": 0.3749004962736126,
+          "merged_tension": 0.37490049627361266,
           "session_gap_hours": 24.0,
           "suppression_index": 0.07142667933677904,
           "facial_tension": 0.25037325062307925,
@@ -12330,7 +12330,7 @@
           "distortion_severity": 0.4113550009717452,
           "merged_tension": 0.4775168597222348,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.020535263282737817,
+          "suppression_index": 0.020535263282737803,
           "facial_tension": 0.5565978564329499,
           "resilience_target": 0.578537887566053
         },
@@ -12453,7 +12453,7 @@
         },
         {
           "session_number": 23,
-          "distortion_severity": 0.18921172057320015,
+          "distortion_severity": 0.18921172057320013,
           "merged_tension": 0.3458184367913226,
           "session_gap_hours": 24.0,
           "suppression_index": 0.07077405862874474,
@@ -12490,7 +12490,7 @@
         {
           "session_number": 27,
           "distortion_severity": 0.21238629624525915,
-          "merged_tension": 0.16853519854494806,
+          "merged_tension": 0.16853519854494803,
           "session_gap_hours": 24.0,
           "suppression_index": 0.14074019330191237,
           "facial_tension": 0.1793157784597586,
@@ -12734,7 +12734,7 @@
         },
         {
           "session_number": 24,
-          "distortion_severity": 0.14499661578287404,
+          "distortion_severity": 0.144996615782874,
           "merged_tension": 0.20955216827971127,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
@@ -13454,14 +13454,14 @@
           "distortion_severity": 0.3451627813590356,
           "merged_tension": 0.49980295700156746,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.25654484623509044,
+          "suppression_index": 0.2565448462350904,
           "facial_tension": 0.42512426316204016,
           "resilience_target": 0.4898236739299638
         },
         {
           "session_number": 14,
           "distortion_severity": 0.29930780562861703,
-          "merged_tension": 0.43297550737830137,
+          "merged_tension": 0.4329755073783014,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.2283704220490799,
@@ -13703,7 +13703,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.26859724691139686,
           "facial_tension": 0.7364219526504032,
-          "resilience_target": 0.4155631499162192
+          "resilience_target": 0.4155631499162191
         },
         {
           "session_number": 11,
@@ -13917,7 +13917,7 @@
         {
           "session_number": 4,
           "distortion_severity": 0.4563871103121388,
-          "merged_tension": 0.5195572285166407,
+          "merged_tension": 0.5195572285166408,
           "session_gap_hours": 24.0,
           "suppression_index": 0.1399331802800334,
           "facial_tension": 0.4099274488495717,
@@ -14264,7 +14264,7 @@
           "merged_tension": 0.4300274049787243,
           "session_gap_hours": 24.0,
           "suppression_index": 0.44189314412760294,
-          "facial_tension": 0.6342918604009339,
+          "facial_tension": 0.6342918604009338,
           "resilience_target": 0.4288665297063684
         },
         {
@@ -14487,7 +14487,7 @@
         },
         {
           "session_number": 7,
-          "distortion_severity": 0.46493513173054907,
+          "distortion_severity": 0.4649351317305491,
           "merged_tension": 0.5180099865303917,
           "session_gap_hours": 24.0,
           "suppression_index": 0.17805885099100158,
@@ -15080,7 +15080,7 @@
           "merged_tension": 0.5708345483987448,
           "session_gap_hours": 24.0,
           "suppression_index": 0.15831334311492684,
-          "facial_tension": 0.4174940824158196,
+          "facial_tension": 0.41749408241581965,
           "resilience_target": 0.47459405230117396
         },
         {
@@ -15567,7 +15567,7 @@
         {
           "session_number": 6,
           "distortion_severity": 0.3557936869222901,
-          "merged_tension": 0.19378756820806747,
+          "merged_tension": 0.19378756820806753,
           "session_gap_hours": 24.0,
           "suppression_index": 0.15693751435978917,
           "facial_tension": 0.6021497719824969,
@@ -15579,7 +15579,7 @@
           "merged_tension": 0.38856119102790443,
           "session_gap_hours": 24.0,
           "suppression_index": 0.07143678092301836,
-          "facial_tension": 0.5606502658348004,
+          "facial_tension": 0.5606502658348003,
           "resilience_target": 0.4154666191631825
         },
         {
@@ -15905,7 +15905,7 @@
           "merged_tension": 0.5097282927414162,
           "session_gap_hours": 24.0,
           "suppression_index": 0.03815160678339753,
-          "facial_tension": 0.37321777052139793,
+          "facial_tension": 0.3732177705213979,
           "resilience_target": 0.36300359943448296
         },
         {
@@ -16104,7 +16104,7 @@
           "distortion_severity": 0.32736386899465353,
           "merged_tension": 0.5014862735255047,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.031087559814493557,
+          "suppression_index": 0.031087559814493543,
           "facial_tension": 0.35449497970647437,
           "resilience_target": 0.4967269927367005
         },
@@ -16132,7 +16132,7 @@
           "merged_tension": 0.4044324982659133,
           "session_gap_hours": 24.0,
           "suppression_index": 0.15478771413528097,
-          "facial_tension": 0.3308744338092086,
+          "facial_tension": 0.33087443380920867,
           "resilience_target": 0.4640237895078362
         },
         {
@@ -16311,7 +16311,7 @@
           "distortion_severity": 0.6738218676753893,
           "merged_tension": 0.7464952966242636,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.4611873838865162,
+          "suppression_index": 0.46118738388651614,
           "facial_tension": 0.5639297744235212,
           "resilience_target": 0.18010888784189422
         },
@@ -16332,7 +16332,7 @@
           "merged_tension": 0.3290868768698677,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.5106998287202174,
+          "facial_tension": 0.5106998287202175,
           "resilience_target": 0.7062636919245071
         },
         {
@@ -16622,7 +16622,7 @@
           "merged_tension": 0.391065485546505,
           "session_gap_hours": 24.0,
           "suppression_index": 0.025157721835027527,
-          "facial_tension": 0.4257090467000329,
+          "facial_tension": 0.42570904670003296,
           "resilience_target": 0.6116553692703818
         },
         {
@@ -17083,7 +17083,7 @@
           "merged_tension": 0.7295846677369693,
           "session_gap_hours": 24.0,
           "suppression_index": 0.579370066431686,
-          "facial_tension": 0.5781883344836327,
+          "facial_tension": 0.5781883344836326,
           "resilience_target": 0.32336624863998087
         },
         {
@@ -17174,7 +17174,7 @@
           "distortion_severity": 0.3799706941894449,
           "merged_tension": 0.308824102999008,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.020841189859136786,
+          "suppression_index": 0.02084118985913677,
           "facial_tension": 0.49291446522823973,
           "resilience_target": 0.5036287683890269
         },
@@ -17183,7 +17183,7 @@
           "distortion_severity": 0.3287328543200112,
           "merged_tension": 0.4866276979761016,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.18067209082882088,
+          "suppression_index": 0.18067209082882085,
           "facial_tension": 0.5536776168573999,
           "resilience_target": 0.5455892924896841
         },
@@ -17289,7 +17289,7 @@
         {
           "session_number": 16,
           "distortion_severity": 0.594239389967144,
-          "merged_tension": 0.5272696146282139,
+          "merged_tension": 0.5272696146282138,
           "session_gap_hours": 24.0,
           "suppression_index": 0.157867929642369,
           "facial_tension": 0.6665558458570362,
@@ -17533,7 +17533,7 @@
         },
         {
           "session_number": 13,
-          "distortion_severity": 0.4381274896215683,
+          "distortion_severity": 0.4381274896215682,
           "merged_tension": 0.5648887787171537,
           "session_gap_hours": 24.0,
           "suppression_index": 0.08874049319208298,
@@ -17760,11 +17760,11 @@
         },
         {
           "session_number": 8,
-          "distortion_severity": 0.5953776613354909,
+          "distortion_severity": 0.595377661335491,
           "merged_tension": 0.34718001582711366,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.45117032745252045,
+          "facial_tension": 0.4511703274525205,
           "resilience_target": 0.5364887079755413
         },
         {
@@ -17772,7 +17772,7 @@
           "distortion_severity": 0.6628097835508842,
           "merged_tension": 0.3755005856321941,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.515496385158359,
+          "suppression_index": 0.5154963851583592,
           "facial_tension": 0.5977016407354512,
           "resilience_target": 0.534694137146743
         },
@@ -17809,7 +17809,7 @@
           "merged_tension": 0.4138076353021039,
           "session_gap_hours": 24.0,
           "suppression_index": 0.13107708408252283,
-          "facial_tension": 0.25019346457339386,
+          "facial_tension": 0.2501934645733938,
           "resilience_target": 0.4415912853797334
         },
         {
@@ -18080,7 +18080,7 @@
           "distortion_severity": 0.3789620945105787,
           "merged_tension": 0.4530020170252532,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.15410931632484953,
+          "suppression_index": 0.15410931632484956,
           "facial_tension": 0.5224246157381451,
           "resilience_target": 0.42243753676187956
         },
@@ -18603,7 +18603,7 @@
         },
         {
           "session_number": 11,
-          "distortion_severity": 0.29912575643669037,
+          "distortion_severity": 0.2991257564366903,
           "merged_tension": 0.6275414103836903,
           "session_gap_hours": 24.0,
           "suppression_index": 0.15513573129042074,
@@ -18669,7 +18669,7 @@
           "distortion_severity": 0.5986473387718075,
           "merged_tension": 0.6383293139978643,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.17648528694857016,
+          "suppression_index": 0.17648528694857013,
           "facial_tension": 0.3580728644164179,
           "resilience_target": 0.4035066273082903
         },
@@ -19078,7 +19078,7 @@
           "distortion_severity": 0.39442563784434853,
           "merged_tension": 0.3547033198129196,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.0834224476698182,
+          "suppression_index": 0.08342244766981821,
           "facial_tension": 0.4647151144926024,
           "resilience_target": 0.6250453421517235
         },
@@ -19088,7 +19088,7 @@
           "merged_tension": 0.4401272516971817,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.4570374040879701,
+          "facial_tension": 0.45703740408797006,
           "resilience_target": 0.5122174752047461
         },
         {
@@ -19303,7 +19303,7 @@
           "distortion_severity": 0.6805285210126951,
           "merged_tension": 0.7009255240717861,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.42587740509917965,
+          "suppression_index": 0.4258774050991796,
           "facial_tension": 0.4595157758520824,
           "resilience_target": 0.1399760440209411
         },
@@ -19486,7 +19486,7 @@
           "merged_tension": 0.6142185623890137,
           "session_gap_hours": 24.0,
           "suppression_index": 0.42604693490514145,
-          "facial_tension": 0.5880675014250044,
+          "facial_tension": 0.5880675014250045,
           "resilience_target": 0.3747046314958192
         },
         {
@@ -19595,7 +19595,7 @@
           "distortion_severity": 0.26553322054412426,
           "merged_tension": 0.4688239436007995,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.0872932122646072,
+          "suppression_index": 0.08729321226460719,
           "facial_tension": 0.5122966661853563,
           "resilience_target": 0.5521058862786763
         },
@@ -20101,7 +20101,7 @@
           "distortion_severity": 0.6561340604514915,
           "merged_tension": 0.6551075328596635,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.1159738299936374,
+          "suppression_index": 0.11597382999363737,
           "facial_tension": 0.6372350151050388,
           "resilience_target": 0.2989792740046045
         },
@@ -20193,7 +20193,7 @@
           "distortion_severity": 0.39377354773714973,
           "merged_tension": 0.3495002512337591,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.014543370314306941,
+          "suppression_index": 0.014543370314306928,
           "facial_tension": 0.3347984771334944,
           "resilience_target": 0.47877697466358343
         },
@@ -20248,7 +20248,7 @@
           "merged_tension": 0.4858313125987906,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.1381168950214372,
+          "facial_tension": 0.13811689502143715,
           "resilience_target": 0.35545340149228555
         },
         {
@@ -20274,7 +20274,7 @@
           "distortion_severity": 0.4548539627768699,
           "merged_tension": 0.4057214521333333,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.02306572233008125,
+          "suppression_index": 0.023065722330081265,
           "facial_tension": 0.43746951350403795,
           "resilience_target": 0.3339949396150407
         },
@@ -20311,7 +20311,7 @@
           "merged_tension": 0.6954644721475345,
           "session_gap_hours": 24.0,
           "suppression_index": 0.20502758359554069,
-          "facial_tension": 0.40840145428486263,
+          "facial_tension": 0.4084014542848626,
           "resilience_target": 0.34515509600853816
         },
         {
@@ -20328,7 +20328,7 @@
           "distortion_severity": 0.650116119127136,
           "merged_tension": 0.816245685437935,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.03234074461776898,
+          "suppression_index": 0.032340744617768924,
           "facial_tension": 0.47094236423948616,
           "resilience_target": 0.2465407837924733
         },
@@ -20566,9 +20566,9 @@
           "distortion_severity": 0.2649404202228501,
           "merged_tension": 0.3626225084935236,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.29837602998455104,
+          "suppression_index": 0.2983760299845511,
           "facial_tension": 0.5290349988424535,
-          "resilience_target": 0.7087651189162497
+          "resilience_target": 0.7087651189162498
         },
         {
           "session_number": 18,
@@ -20618,11 +20618,11 @@
         {
           "session_number": 23,
           "distortion_severity": 0.42791126655558964,
-          "merged_tension": 0.4963114743753638,
+          "merged_tension": 0.4963114743753639,
           "session_gap_hours": 24.0,
           "suppression_index": 0.2168481866110648,
           "facial_tension": 0.5385909934503598,
-          "resilience_target": 0.3235092700384675
+          "resilience_target": 0.3235092700384674
         },
         {
           "session_number": 24,
@@ -20920,7 +20920,7 @@
           "merged_tension": 0.4751317250237519,
           "session_gap_hours": 24.0,
           "suppression_index": 0.3644253363693372,
-          "facial_tension": 0.49414081596542875,
+          "facial_tension": 0.4941408159654287,
           "resilience_target": 0.3780067968883786
         },
         {
@@ -20935,7 +20935,7 @@
         {
           "session_number": 28,
           "distortion_severity": 0.675456560466791,
-          "merged_tension": 0.44525488583346323,
+          "merged_tension": 0.4452548858334632,
           "session_gap_hours": 24.0,
           "suppression_index": 0.21242500420661647,
           "facial_tension": 0.5850466835555315,
@@ -20981,11 +20981,11 @@
         },
         {
           "session_number": 3,
-          "distortion_severity": 0.09074923518689168,
+          "distortion_severity": 0.09074923518689167,
           "merged_tension": 0.3295712661029409,
           "session_gap_hours": 24.0,
           "suppression_index": 0.21943418108458745,
-          "facial_tension": 0.23752619849956635,
+          "facial_tension": 0.23752619849956633,
           "resilience_target": 0.7197083449615621
         },
         {
@@ -21090,7 +21090,7 @@
         {
           "session_number": 15,
           "distortion_severity": 0.14108626573242888,
-          "merged_tension": 0.2996243700239268,
+          "merged_tension": 0.29962437002392683,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.28503679468386717,
@@ -21200,7 +21200,7 @@
           "distortion_severity": 0.16664749300530637,
           "merged_tension": 0.3557126868279734,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.19430720250555647,
+          "suppression_index": 0.1943072025055565,
           "facial_tension": 0.20479189193989106,
           "resilience_target": 0.6267278506304124
         },
@@ -21209,7 +21209,7 @@
           "distortion_severity": 0.1635418963664653,
           "merged_tension": 0.38277535455498346,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.23807763821717995,
+          "suppression_index": 0.23807763821717998,
           "facial_tension": 0.44851507121981343,
           "resilience_target": 0.5082490562426157
         },
@@ -21415,7 +21415,7 @@
         },
         {
           "session_number": 21,
-          "distortion_severity": 0.3990996321059555,
+          "distortion_severity": 0.39909963210595545,
           "merged_tension": 0.31371743472788527,
           "session_gap_hours": 24.0,
           "suppression_index": 0.018274274319930367,
@@ -21470,11 +21470,11 @@
         {
           "session_number": 27,
           "distortion_severity": 0.607513487878875,
-          "merged_tension": 0.4617579735848847,
+          "merged_tension": 0.46175797358488463,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.45972971498438175,
+          "suppression_index": 0.4597297149843817,
           "facial_tension": 0.6898026672921953,
-          "resilience_target": 0.3549726056739674
+          "resilience_target": 0.35497260567396743
         },
         {
           "session_number": 28,
@@ -21490,7 +21490,7 @@
           "distortion_severity": 0.25791680432549174,
           "merged_tension": 0.3533971378640375,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.15446252546988565,
+          "suppression_index": 0.15446252546988562,
           "facial_tension": 0.4275640052589948,
           "resilience_target": 0.6579236368757909
         }
@@ -21507,7 +21507,7 @@
         },
         {
           "session_number": 1,
-          "distortion_severity": 0.3949022345522798,
+          "distortion_severity": 0.39490223455227985,
           "merged_tension": 0.38664165201747114,
           "session_gap_hours": 24.0,
           "suppression_index": 0.041389920154365635,
@@ -21517,7 +21517,7 @@
         {
           "session_number": 2,
           "distortion_severity": 0.10257233548339688,
-          "merged_tension": 0.3840158340815881,
+          "merged_tension": 0.3840158340815882,
           "session_gap_hours": 24.0,
           "suppression_index": 0.16534013125175157,
           "facial_tension": 0.3206490002202159,
@@ -21791,9 +21791,9 @@
           "distortion_severity": 0.35242267082797807,
           "merged_tension": 0.08037866996679893,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.07156969703519173,
+          "suppression_index": 0.07156969703519171,
           "facial_tension": 0.37774919767805554,
-          "resilience_target": 0.7212776145157975
+          "resilience_target": 0.7212776145157976
         },
         {
           "session_number": 3,
@@ -21932,7 +21932,7 @@
         },
         {
           "session_number": 18,
-          "distortion_severity": 0.3764663017926431,
+          "distortion_severity": 0.37646630179264307,
           "merged_tension": 0.14317693673321333,
           "session_gap_hours": 24.0,
           "suppression_index": 0.1615984939798387,
@@ -22096,12 +22096,12 @@
         },
         {
           "session_number": 6,
-          "distortion_severity": 0.7368507055245801,
+          "distortion_severity": 0.73685070552458,
           "merged_tension": 0.45516746143728737,
           "session_gap_hours": 24.0,
           "suppression_index": 0.11973129854254624,
           "facial_tension": 0.5901263391784158,
-          "resilience_target": 0.322824189101979
+          "resilience_target": 0.3228241891019791
         },
         {
           "session_number": 7,
@@ -22249,7 +22249,7 @@
         },
         {
           "session_number": 23,
-          "distortion_severity": 0.2846973522791661,
+          "distortion_severity": 0.28469735227916615,
           "merged_tension": 0.6526086368252819,
           "session_gap_hours": 24.0,
           "suppression_index": 0.12722960074725576,
@@ -22289,7 +22289,7 @@
           "merged_tension": 0.38473442422160437,
           "session_gap_hours": 24.0,
           "suppression_index": 0.2267169105028759,
-          "facial_tension": 0.6300183767411783,
+          "facial_tension": 0.6300183767411782,
           "resilience_target": 0.44665672139448104
         },
         {
@@ -22398,7 +22398,7 @@
           "distortion_severity": 0.5164231887252081,
           "merged_tension": 0.5723666914582947,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.3213438534336159,
+          "suppression_index": 0.32134385343361593,
           "facial_tension": 0.6522491648576786,
           "resilience_target": 0.32373924411391763
         },
@@ -22422,7 +22422,7 @@
         },
         {
           "session_number": 12,
-          "distortion_severity": 0.39864148181695835,
+          "distortion_severity": 0.3986414818169584,
           "merged_tension": 0.3559442584948314,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
@@ -22531,7 +22531,7 @@
         {
           "session_number": 24,
           "distortion_severity": 0.1650809518875946,
-          "merged_tension": 0.3124233900780534,
+          "merged_tension": 0.3124233900780535,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.3463551131936736,
@@ -22640,11 +22640,11 @@
         },
         {
           "session_number": 6,
-          "distortion_severity": 0.5094519599742717,
+          "distortion_severity": 0.5094519599742716,
           "merged_tension": 0.5027264283596673,
           "session_gap_hours": 24.0,
           "suppression_index": 0.2500069336099499,
-          "facial_tension": 0.42173856913242636,
+          "facial_tension": 0.42173856913242624,
           "resilience_target": 0.4051095123553986
         },
         {
@@ -22762,7 +22762,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.39075455271193466,
           "facial_tension": 0.7177831884516628,
-          "resilience_target": 0.20575819437798293
+          "resilience_target": 0.2057581943779829
         },
         {
           "session_number": 20,
@@ -22867,11 +22867,11 @@
         },
         {
           "session_number": 1,
-          "distortion_severity": 0.14432324105037223,
-          "merged_tension": 0.13703930853965385,
+          "distortion_severity": 0.14432324105037225,
+          "merged_tension": 0.13703930853965382,
           "session_gap_hours": 24.0,
           "suppression_index": 0.1393856119861682,
-          "facial_tension": 0.2853442829261398,
+          "facial_tension": 0.28534428292613984,
           "resilience_target": 0.612523747855789
         },
         {
@@ -22908,7 +22908,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.20548423186063852,
           "facial_tension": 0.5960258030506022,
-          "resilience_target": 0.304014726144362
+          "resilience_target": 0.3040147261443619
         },
         {
           "session_number": 6,
@@ -23048,9 +23048,9 @@
         {
           "session_number": 21,
           "distortion_severity": 0.737519815159987,
-          "merged_tension": 0.4327585007522131,
+          "merged_tension": 0.43275850075221317,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.11869299978776043,
+          "suppression_index": 0.11869299978776046,
           "facial_tension": 0.7787467631926182,
           "resilience_target": 0.31020943700789627
         },
@@ -23068,7 +23068,7 @@
           "distortion_severity": 0.6092381955918846,
           "merged_tension": 0.5660659802710275,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.32027552996237285,
+          "suppression_index": 0.3202755299623729,
           "facial_tension": 0.7039787731230254,
           "resilience_target": 0.24940941396771327
         },
@@ -23120,11 +23120,11 @@
         {
           "session_number": 29,
           "distortion_severity": 0.42836949876220065,
-          "merged_tension": 0.5097889800512657,
+          "merged_tension": 0.5097889800512658,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.2467293864032793,
+          "suppression_index": 0.24672938640327935,
           "facial_tension": 0.47991961067399624,
-          "resilience_target": 0.36582039273627126
+          "resilience_target": 0.3658203927362712
         }
       ],
       [
@@ -23221,7 +23221,7 @@
         {
           "session_number": 10,
           "distortion_severity": 0.6384950783665679,
-          "merged_tension": 0.6005131407441319,
+          "merged_tension": 0.6005131407441318,
           "session_gap_hours": 24.0,
           "suppression_index": 0.10137286370730711,
           "facial_tension": 0.9165716589513329,
@@ -23234,7 +23234,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.08181538417966633,
           "facial_tension": 0.7250404018167886,
-          "resilience_target": 0.30434956520639844
+          "resilience_target": 0.3043495652063985
         },
         {
           "session_number": 12,
@@ -23296,7 +23296,7 @@
           "merged_tension": 0.27642145530115986,
           "session_gap_hours": 24.0,
           "suppression_index": 0.1776797124768848,
-          "facial_tension": 0.19253529054072968,
+          "facial_tension": 0.1925352905407297,
           "resilience_target": 0.700268495208864
         },
         {
@@ -23305,7 +23305,7 @@
           "merged_tension": 0.32709177284454993,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.26210356600792345,
+          "facial_tension": 0.2621035660079234,
           "resilience_target": 0.5898453132181021
         },
         {
@@ -23360,7 +23360,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.25305680395151253,
           "facial_tension": 0.6310249228336111,
-          "resilience_target": 0.3295327385757868
+          "resilience_target": 0.32953273857578674
         },
         {
           "session_number": 26,
@@ -23382,11 +23382,11 @@
         },
         {
           "session_number": 28,
-          "distortion_severity": 0.3140104722908864,
-          "merged_tension": 0.3096158259573021,
+          "distortion_severity": 0.31401047229088647,
+          "merged_tension": 0.30961582595730214,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.08737999433551993,
-          "facial_tension": 0.370544677251488,
+          "suppression_index": 0.08737999433551995,
+          "facial_tension": 0.37054467725148804,
           "resilience_target": 0.7303087729375581
         },
         {
@@ -23592,7 +23592,7 @@
         {
           "session_number": 21,
           "distortion_severity": 0.5457067834818188,
-          "merged_tension": 0.452871934481858,
+          "merged_tension": 0.45287193448185803,
           "session_gap_hours": 24.0,
           "suppression_index": 0.10953033911301185,
           "facial_tension": 0.6738541023463743,
@@ -23686,7 +23686,7 @@
           "distortion_severity": 0.267541726661362,
           "merged_tension": 0.3829570841818739,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.23433875915826188,
+          "suppression_index": 0.23433875915826186,
           "facial_tension": 0.4415793447569258,
           "resilience_target": 0.6231684755482721
         },
@@ -23714,7 +23714,7 @@
           "merged_tension": 0.2673046185586712,
           "session_gap_hours": 24.0,
           "suppression_index": 0.3905781297870674,
-          "facial_tension": 0.17868962169469735,
+          "facial_tension": 0.17868962169469732,
           "resilience_target": 0.6639226882814188
         },
         {
@@ -23728,11 +23728,11 @@
         },
         {
           "session_number": 6,
-          "distortion_severity": 0.6625442708841969,
-          "merged_tension": 0.47140141392185947,
+          "distortion_severity": 0.6625442708841968,
+          "merged_tension": 0.4714014139218594,
           "session_gap_hours": 24.0,
           "suppression_index": 0.26560652372817906,
-          "facial_tension": 0.4755555945250337,
+          "facial_tension": 0.4755555945250336,
           "resilience_target": 0.3789193959127052
         },
         {
@@ -23740,9 +23740,9 @@
           "distortion_severity": 0.4444588676217348,
           "merged_tension": 0.6442111880386193,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.2371216297135897,
+          "suppression_index": 0.23712162971358972,
           "facial_tension": 0.44012077539925276,
-          "resilience_target": 0.2590377442949827
+          "resilience_target": 0.25903774429498266
         },
         {
           "session_number": 8,
@@ -23751,7 +23751,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.42793363706108356,
           "facial_tension": 0.543699384371753,
-          "resilience_target": 0.2481724901722141
+          "resilience_target": 0.24817249017221416
         },
         {
           "session_number": 9,
@@ -23866,7 +23866,7 @@
           "distortion_severity": 0.33735827986730765,
           "merged_tension": 0.24592212798813134,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.0068769658999941335,
+          "suppression_index": 0.00687696589999412,
           "facial_tension": 0.44319928828316735,
           "resilience_target": 0.6643758522396648
         },
@@ -23956,10 +23956,10 @@
         {
           "session_number": 1,
           "distortion_severity": 0.272214078002328,
-          "merged_tension": 0.36115003057104517,
+          "merged_tension": 0.3611500305710451,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
-          "facial_tension": 0.3095285841754766,
+          "facial_tension": 0.3095285841754765,
           "resilience_target": 0.6401599766832761
         },
         {
@@ -24054,7 +24054,7 @@
         },
         {
           "session_number": 12,
-          "distortion_severity": 0.29674852663420537,
+          "distortion_severity": 0.2967485266342053,
           "merged_tension": 0.30348530464540296,
           "session_gap_hours": 24.0,
           "suppression_index": 0.09825156577780196,
@@ -24099,7 +24099,7 @@
         },
         {
           "session_number": 17,
-          "distortion_severity": 0.48526153880795764,
+          "distortion_severity": 0.4852615388079577,
           "merged_tension": 0.537169289646709,
           "session_gap_hours": 24.0,
           "suppression_index": 0.160436660085268,
@@ -24109,10 +24109,10 @@
         {
           "session_number": 18,
           "distortion_severity": 0.3452908623642898,
-          "merged_tension": 0.2645061174646983,
+          "merged_tension": 0.26450611746469826,
           "session_gap_hours": 24.0,
           "suppression_index": 0.11683071920321067,
-          "facial_tension": 0.4324367941684347,
+          "facial_tension": 0.43243679416843467,
           "resilience_target": 0.6318739712393184
         },
         {
@@ -24218,7 +24218,7 @@
       [
         {
           "session_number": 0,
-          "distortion_severity": 0.3328969462450758,
+          "distortion_severity": 0.3328969462450759,
           "merged_tension": 0.5604261194701252,
           "session_gap_hours": 24.0,
           "suppression_index": 0.27944112259715603,
@@ -24311,7 +24311,7 @@
           "distortion_severity": 0.45930503876152184,
           "merged_tension": 0.45398886421201556,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.13462599493458077,
+          "suppression_index": 0.1346259949345808,
           "facial_tension": 0.49800836402300985,
           "resilience_target": 0.3651445406037443
         },
@@ -24365,7 +24365,7 @@
           "distortion_severity": 0.34453035926099795,
           "merged_tension": 0.45841392057915764,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.03010310148848659,
+          "suppression_index": 0.030103101488486605,
           "facial_tension": 0.32992326874296246,
           "resilience_target": 0.5108092989931291
         },
@@ -24419,7 +24419,7 @@
           "distortion_severity": 0.32338550312552644,
           "merged_tension": 0.36184061495512126,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.09623441155396331,
+          "suppression_index": 0.09623441155396333,
           "facial_tension": 0.47824059464024343,
           "resilience_target": 0.4659551791685215
         },
@@ -24999,7 +24999,7 @@
           "distortion_severity": 0.3113859568015688,
           "merged_tension": 0.36462623732350347,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.05075748491391424,
+          "suppression_index": 0.050757484913914255,
           "facial_tension": 0.34894573323644207,
           "resilience_target": 0.7422560640864584
         },
@@ -25115,12 +25115,12 @@
         },
         {
           "session_number": 9,
-          "distortion_severity": 0.5570605552229921,
+          "distortion_severity": 0.5570605552229922,
           "merged_tension": 0.4634690201167325,
           "session_gap_hours": 24.0,
           "suppression_index": 0.18361649513711292,
           "facial_tension": 0.652630784900113,
-          "resilience_target": 0.3905409630454099
+          "resilience_target": 0.39054096304540986
         },
         {
           "session_number": 10,
@@ -25178,7 +25178,7 @@
         },
         {
           "session_number": 16,
-          "distortion_severity": 0.5754190479702029,
+          "distortion_severity": 0.575419047970203,
           "merged_tension": 0.4526666620148219,
           "session_gap_hours": 24.0,
           "suppression_index": 0.09109882090707265,
@@ -25499,7 +25499,7 @@
           "merged_tension": 0.42754403744897596,
           "session_gap_hours": 24.0,
           "suppression_index": 0.1757897845704845,
-          "facial_tension": 0.2771374612101997,
+          "facial_tension": 0.27713746121019966,
           "resilience_target": 0.5584159318846685
         },
         {
@@ -25563,7 +25563,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.1773380457368267,
           "facial_tension": 0.5893005605333523,
-          "resilience_target": 0.3648246088289408
+          "resilience_target": 0.36482460882894074
         },
         {
           "session_number": 29,
@@ -25798,7 +25798,7 @@
           "merged_tension": 0.32578590898447357,
           "session_gap_hours": 24.0,
           "suppression_index": 0.10447982540783304,
-          "facial_tension": 0.39491209622350004,
+          "facial_tension": 0.3949120962235001,
           "resilience_target": 0.44487970650341113
         },
         {
@@ -25839,12 +25839,12 @@
         },
         {
           "session_number": 29,
-          "distortion_severity": 0.30148710590358496,
+          "distortion_severity": 0.301487105903585,
           "merged_tension": 0.38681011149046735,
           "session_gap_hours": 24.0,
           "suppression_index": 0.0,
           "facial_tension": 0.3816674997342563,
-          "resilience_target": 0.6666184974129059
+          "resilience_target": 0.6666184974129058
         }
       ],
       [
@@ -25905,7 +25905,7 @@
         {
           "session_number": 6,
           "distortion_severity": 0.6807240449150546,
-          "merged_tension": 0.46342004694380257,
+          "merged_tension": 0.4634200469438025,
           "session_gap_hours": 24.0,
           "suppression_index": 0.10365909550739391,
           "facial_tension": 0.6940598818925581,
@@ -25918,7 +25918,7 @@
           "session_gap_hours": 24.0,
           "suppression_index": 0.2346766230665605,
           "facial_tension": 0.6556974194989499,
-          "resilience_target": 0.30431292267786103
+          "resilience_target": 0.304312922677861
         },
         {
           "session_number": 8,
@@ -25967,7 +25967,7 @@
         },
         {
           "session_number": 13,
-          "distortion_severity": 0.162558731055797,
+          "distortion_severity": 0.16255873105579696,
           "merged_tension": 0.025812970033565724,
           "session_gap_hours": 24.0,
           "suppression_index": 0.2598753372357925,
@@ -26242,7 +26242,7 @@
           "distortion_severity": 0.38149952957072547,
           "merged_tension": 0.4645453997569812,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.21196110844688718,
+          "suppression_index": 0.2119611084468872,
           "facial_tension": 0.2110824445471759,
           "resilience_target": 0.567407789605164
         },
@@ -26321,7 +26321,7 @@
         {
           "session_number": 22,
           "distortion_severity": 0.6230898221328088,
-          "merged_tension": 0.4860081470570882,
+          "merged_tension": 0.48600814705708817,
           "session_gap_hours": 24.0,
           "suppression_index": 0.22115060371608225,
           "facial_tension": 0.5971909254346784,
@@ -26341,7 +26341,7 @@
           "distortion_severity": 0.45268799561891454,
           "merged_tension": 0.5026205482333331,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.11661618418479971,
+          "suppression_index": 0.1166161841847997,
           "facial_tension": 0.5662821753787511,
           "resilience_target": 0.3721501690905604
         },
@@ -26406,7 +26406,7 @@
           "distortion_severity": 0.3232669432508301,
           "merged_tension": 0.3812633930138411,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.1825156002235054,
+          "suppression_index": 0.18251560022350544,
           "facial_tension": 0.3674198131659333,
           "resilience_target": 0.6258792453609978
         },
@@ -26831,9 +26831,9 @@
           "distortion_severity": 0.5893470106942057,
           "merged_tension": 0.54917636130783,
           "session_gap_hours": 24.0,
-          "suppression_index": 0.018394399771752695,
+          "suppression_index": 0.018394399771752723,
           "facial_tension": 0.5060661764548331,
-          "resilience_target": 0.39916570594601813
+          "resilience_target": 0.3991657059460181
         },
         {
           "session_number": 19,

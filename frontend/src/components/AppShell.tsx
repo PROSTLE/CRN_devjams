@@ -1,90 +1,57 @@
 import { NavLink, useLocation } from "react-router-dom";
-
 import { useMode } from "../lib/mode";
 
 /**
- * components/AppShell.tsx — header, navigation, and the Live/Demo switch.
+ * components/AppShell.tsx — luxury editorial persistent header and navigation.
  *
- * The mode switch lives in the shell, not on a settings page, because
- * "which mode am I looking at" is the single most important thing a
- * viewer of this system can be wrong about. In demo mode a banner is
- * pinned under the header on every route and no page can suppress it.
- *
- * The shell hides itself on `/emergency`. Section 10 requires that route
- * to be forced and unnavigable during the countdown, so it gets no
- * navigation chrome, no mode switch, and no way out except the cancel
- * button.
+ * Fixed top navbar with backdrop blur:
+ * - Left: Brand badge `CRN` + `Cognitive Resilience Nexus`.
+ * - Center: Floating pill navbar (Overview, Check in, Device & signals, Vision, Clinician).
+ * - Right: Action pills (Live, Demo).
  */
 
 const NAV = [
   { to: "/", label: "Overview", end: true },
-  // Direct, always-visible: a returning patient must never have to scroll a
-  // marketing page to reach a session.
   { to: "/checkin", label: "Check in" },
   { to: "/device", label: "Device & signals" },
   { to: "/vision", label: "Vision" },
   { to: "/clinician", label: "Clinician" },
 ];
 
-function ModeSwitch() {
-  const { mode, setMode } = useMode();
-  return (
-    <div
-      className="inline-flex items-center rounded-full border border-line bg-sunken p-0.5"
-      role="radiogroup"
-      aria-label="Data mode"
-    >
-      {(["live", "demo"] as const).map((m) => {
-        const active = mode === m;
-        return (
-          <button
-            key={m}
-            role="radio"
-            aria-checked={active}
-            onClick={() => setMode(m)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              active
-                ? m === "demo"
-                  ? "bg-demo text-white shadow-sm"
-                  : "bg-surface text-ink shadow-sm"
-                : "text-ink-3 hover:text-ink-2"
-            }`}
-          >
-            {m === "live" ? "Live" : "Demo"}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const { isDemo, demoSignalsAreLive } = useMode();
+  const { mode, setMode, isDemo, demoSignalsAreLive } = useMode();
   const location = useLocation();
+  const isOverview = location.pathname === "/";
+  const isCleanHeroRoute = location.pathname === "/" || location.pathname.startsWith("/checkin");
 
-  // Section 10: the emergency route is forced and must not offer an exit.
+  // Section 10: emergency route is forced and unnavigable.
   if (location.pathname.startsWith("/emergency")) return <>{children}</>;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-md">
-        <div className="mx-auto w-full max-w-[1680px] px-6 xl:px-10 h-14 flex items-center gap-6">
-          <div className="flex items-baseline gap-2.5 shrink-0">
-            <span className="font-display text-lg font-semibold tracking-tight">CRN</span>
-            <span className="hidden sm:inline text-2xs text-ink-3">
+    <div className={`min-h-screen flex flex-col ${isOverview ? "bg-[#0E1415] text-[#CFD0CD]" : "bg-canvas text-ink"}`}>
+      {/* Persistent Header */}
+      <header className="fixed top-0 inset-x-0 z-50 bg-gradient-to-b from-black/80 via-black/40 to-transparent backdrop-blur-[6px] transition-all duration-300">
+        <div className="mx-auto w-full max-w-[1680px] px-6 sm:px-10 lg:px-16 h-16 flex items-center justify-between gap-4">
+          {/* Brand */}
+          <NavLink to="/" className="flex items-baseline gap-2 shrink-0 group">
+            <span className="font-sans-ui text-base sm:text-lg font-bold tracking-tight text-white">CRN</span>
+            <span className="text-xs font-sans-ui text-white/60 tracking-normal font-normal">
               Cognitive Resilience Nexus
             </span>
-          </div>
+          </NavLink>
 
-          <nav className="flex items-center gap-1 min-w-0">
+          {/* Center Floating Pill Navbar */}
+          <nav className="flex items-center gap-1 p-1 rounded-full bg-black/40 border border-white/10 shadow-lg backdrop-blur-md overflow-x-auto no-scrollbar">
             {NAV.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `rounded-full px-3 py-1.5 text-sm transition-colors whitespace-nowrap ${
-                    isActive ? "bg-accent-soft text-accent-dark font-medium" : "text-ink-2 hover:bg-sunken"
+                  `rounded-full px-3.5 py-1 text-xs font-sans-ui transition-all whitespace-nowrap ${
+                    isActive
+                      ? "bg-white/15 text-white font-medium shadow-sm border border-white/10"
+                      : "text-white/60 hover:text-white"
                   }`
                 }
               >
@@ -93,34 +60,56 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
 
-          <div className="ml-auto shrink-0">
-            <ModeSwitch />
+          {/* Action Pills */}
+          <div className="shrink-0 flex items-center gap-1.5">
+            <div
+              className="inline-flex items-center rounded-full border border-white/10 bg-black/35 p-0.5 shadow-sm backdrop-blur-md"
+              role="radiogroup"
+              aria-label="Data mode"
+            >
+              {(["live", "demo"] as const).map((m) => {
+                const active = mode === m;
+                return (
+                  <button
+                    key={m}
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setMode(m)}
+                    className={`rounded-full px-3 py-0.5 text-xs font-sans-ui transition-all ${
+                      active
+                        ? "bg-white/15 text-white font-medium shadow-sm border border-white/10"
+                        : "text-white/40 hover:text-white/80"
+                    }`}
+                  >
+                    {m === "live" ? "Live" : "Demo"}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {isDemo && (
-          <div className="border-t border-demo-line bg-demo-soft">
-            <div className="mx-auto w-full max-w-[1680px] px-6 xl:px-10 py-2 flex items-start gap-2.5">
+        {/* Demo Mode Sub-banner (hidden on clean hero routes) */}
+        {isDemo && !isCleanHeroRoute && (
+          <div className="border-t border-purple-500/20 bg-purple-950/40 backdrop-blur-md">
+            <div className="mx-auto w-full max-w-[1680px] px-4 sm:px-6 xl:px-10 py-2 flex items-start gap-2.5">
               <span
-                className="mt-1 h-1.5 w-1.5 rounded-full bg-demo shrink-0 animate-soft-pulse"
+                className="mt-1 h-1.5 w-1.5 rounded-full bg-purple-400 shrink-0 animate-soft-pulse shadow-[0_0_8px_rgba(168,85,247,0.8)]"
                 aria-hidden="true"
               />
-              <p className="text-xs text-[#4B2E93]">
-                <strong className="font-semibold">Demo mode.</strong>{" "}
+              <p className="text-xs text-purple-200">
+                <strong className="font-semibold text-white">Demo mode.</strong>{" "}
                 {demoSignalsAreLive ? (
                   <>
                     The conversation on this screen is scripted, but the signals are{" "}
-                    <strong className="font-semibold">live from real hardware</strong> — the glove
-                    and the camera on this machine. Nothing is recorded either way: the demo route
-                    has no database access at all.
+                    <strong className="font-semibold text-purple-100">live from real hardware</strong> — the glove
+                    and camera on this machine.
                   </>
                 ) : (
                   <>
                     Every signal on screen is simulated by{" "}
-                    <span className="font-mono text-2xs">demo_signal_service.py</span>. No sensor
-                    is connected, nothing is recorded, and no demo value can reach a patient
-                    record — the demo route has no database access at all. The suppression
-                    detector and the CfC model running over these signals are the real ones.
+                    <span className="font-mono text-[11px] text-purple-300">demo_signal_service.py</span>. No sensor
+                    is connected, nothing is recorded. The suppression detector and CfC model running over these signals are real.
                   </>
                 )}
               </p>
@@ -129,17 +118,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
-      <main className="flex-1">{children}</main>
+      {/* Main Content Area */}
+      <main className={`flex-1 ${isOverview ? "" : "pt-16 sm:pt-20"}`}>{children}</main>
 
-      <footer className="border-t border-line mt-16">
-        <div className="mx-auto w-full max-w-[1680px] px-6 xl:px-10 py-6 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <p className="text-2xs text-ink-3">
-            CRN observes, structures and communicates. It does not diagnose, does not treat, and
-            is not a medical device.
-          </p>
-          <p className="text-2xs text-ink-3 ml-auto">AI-assisted classification, not clinical diagnosis.</p>
-        </div>
-      </footer>
+      {!isOverview && (
+        <footer className="border-t border-line mt-16 bg-white/50">
+          <div className="mx-auto w-full max-w-[1680px] px-6 xl:px-10 py-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <p className="text-2xs text-ink-3">
+              CRN observes, structures and communicates. It does not diagnose, does not treat, and is not a medical device.
+            </p>
+            <p className="text-2xs text-ink-3">AI-assisted classification, not clinical diagnosis.</p>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

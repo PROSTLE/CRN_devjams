@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hi Rishith</title>
+  <meta name="description" content="Interactive mouse-controlled video hero experience.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Great+Vibes&family=Imperial+Script&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="hero-container" id="hero">
+    <!-- WebGL Canvas for Real-time Hardware Sharpening and 120fps Buttery Scrubbing -->
+    <canvas id="videoCanvas" class="hero-canvas"></canvas>
+
+    <!-- Source video element -->
+    <video id="bgVideo" class="bg-video" src="hello.mp4" muted playsinline preload="auto" disablepictureinpicture
+      crossorigin="anonymous"></video>
+
+    <!-- Minimalistic Top Navigation (Plain Text Blended into Video) -->
+    <nav class="navbar" id="navbar">
+      <div class="nav-left">
+        <a href="#" class="brand-logo">CRN</a>
+        <span class="nav-separator">·</span>
+        <div class="nav-menu">
+          <a href="#talk" class="nav-link active">Begin Talking</a>
+          <a href="#history" class="nav-link">History</a>
+          <a href="#contact" class="nav-link">Contact</a>
+        </div>
+      </div>
+      <div class="nav-right">
+        <a href="/checkin" class="nav-action-link">
+          <span>Start Session</span>
+          <span class="action-arrow">↗</span>
+        </a>
+      </div>
+    </nav>
+
+    <!-- Clean Left-Corner Hero Content (Plain Text) -->
+    <div class="hero-content" id="heroContent">
+      <div class="hero-eyebrow">✦ A warm space for your mind</div>
+      <h1 class="hero-title">Hi Rishith</h1>
+      <p class="hero-subtitle">How are you??</p>
+    </div>
+
+    <!-- Thoughtful Positive Mood-Booster (Plain Text Blended into Bottom Right) -->
+    <div class="bottom-right-content" id="moodContent">
+      <div class="mood-eyebrow">✦ A GENTLE REMINDER</div>
+      <p class="mood-message">
+        Take a deep, slow breath. You are carrying so much with quiet grace — pause, relax your shoulders, and know that
+        you are deeply valued today.
+      </p>
+      <a href="/checkin" class="mood-action-link">
+        <span>Share a thought</span>
+        <span class="action-arrow">→</span>
+      </a>
+    </div>
+
+    <!-- Minimalistic Bottom Feature Ticker (Plain Text) -->
+    <div class="bottom-features-bar">
+      <span class="feature-item"><span class="feat-dot">●</span> REAL-TIME PRESENCE</span>
+      <span class="feat-sep">·</span>
+      <span class="feature-item"><span class="feat-dot">●</span> SAFE & PRIVATE</span>
+      <span class="feat-sep">·</span>
+      <span class="feature-item"><span class="feat-dot">●</span> ZERO JUDGMENT</span>
+      <span class="feat-sep">·</span>
+      <span class="feature-item"><span class="feat-dot">●</span> UNHURRIED THOUGHTS</span>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+
+</html>

@@ -85,6 +85,60 @@
   .not-measured {
     @apply text-ink-3 italic;
   }
+
+  /* --- Luxury Editorial Video Scroll System --- */
+  .font-script {
+    font-family: "Imperial Script", "Great Vibes", cursive;
+  }
+
+  .font-editorial {
+    font-family: "Newsreader", "Fraunces", Georgia, serif;
+  }
+
+  .font-sans-ui {
+    font-family: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  }
+
+  .scrub-video {
+    filter: brightness(1.12) contrast(1.06) saturate(1.15);
+    object-fit: cover;
+    width: 100%;
+    height: 100%;
+    will-change: transform;
+  }
+
+  .subtle-side-vignette {
+    background: linear-gradient(90deg, rgba(14, 20, 21, 0.42) 0%, transparent 60%, rgba(14, 20, 21, 0.42) 100%);
+  }
+
+  .subtle-left-atmosphere {
+    background: linear-gradient(90deg, rgba(14, 20, 21, 0.58) 0%, rgba(14, 20, 21, 0.28) 45%, transparent 80%);
+  }
+
+  .editorial-shadow {
+    text-shadow: 0 2px 12px rgba(14, 20, 21, 0.65), 0 1px 3px rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* Lenis smooth scroll */
+html.lenis, html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+.lenis.lenis-scrolling iframe {
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
