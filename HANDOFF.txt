@@ -1,0 +1,488 @@
+================================================================================
+CRN - SESSION HANDOFF NOTES
+Written: 2026-08-29
+Purpose: everything done in this working session, so the next machine (or the
+         next person) does not rediscover the same bugs or repeat the same
+         dead ends. Read this before touching auth, the voice pipeline, or
+         the DB schema.
+================================================================================
+
+Repo:     c:\Lang\crn
+Branch:   main
+Commits:  bf7504d  initial commit
+          58ffb0d  Supabase login, JWT verification, StartScreen
+          70fe7bc  live session flow, voice pipeline, auth verification, tests
+                   <- everything in sections 1-6 below is IN this commit
+Tests:    222 passing (was 146 at the start of the session)
+Frontend: `npx tsc --noEmit` clean, `npm run build` clean
+
+
+================================================================================
+0. MACHINE FACTS THAT DROVE DESIGN DECISIONS
+================================================================================
+Python           3.13.5
+torch            2.10.0+cpu      <- CPU ONLY. torch.cuda.is_available() == False
+OS               Windows 11
+ffmpeg binary    NOT on PATH, and not pip-installable
+Supabase project zhbngsmvkyzcnvzahkaj
+
+These four facts are why several spec-named tools could not be used as written.
+See sections 3 and 6. On a different machine, re-check them before assuming the
+same substitutions are still the right ones.
+
+
+================================================================================
+1. THE 401 - "Could not start a session: HTTP 401"
+================================================================================
+SYMPTOM
+  Login succeeded. Pressing "Begin check-in" returned HTTP 401 every time.
+
+ROOT CAUSE
+  This Supabase project signs user access tokens with ASYMMETRIC keys (ES256),
+  verified against the JWKS at
+      https://zhbngsmvkyzcnvzahkaj.supabase.co/auth/v1/.well-known/jwks.json
+  Token header is: {"alg":"ES256","kid":"8d5bc0d7-28c8-40d0-af12-f822ae2f9865"}
+
+  backend/utils/auth_utils.py hard-coded algorithms=["HS256"], so PyJWT raised
+  "The specified alg value is not allowed" for every genuine token -> 401
+  "Invalid or expired token".
+
+  The shared JWT secret CANNOT verify an ES256 token. Setting it does not help.
+  ES256 is the DEFAULT for any Supabase project created with sb_publishable_
+  API keys, so this will recur on any new project.
+
+HOW TO REPRODUCE THE DIAGNOSIS
+  # 1. what algorithm does this project actually sign with?
+  curl -s https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
+
+  # 2. does the legacy secret match the anon key?
+  #    NOTE: use the secret as a RAW STRING, not base64-decoded.
+  python -c "import jwt; jwt.decode('<anon-key>','<jwt-secret>',algorithms=['HS256'],options={'verify_aud':False}); print('secret ok')"
+
+FIX
+  utils/auth_utils.py now reads `alg` from the token header and routes:
+    ES256/RS256/...  -> JWKS (cached, TTL 600s, rotation-aware, refresh cooldown)
+    HS256/...        -> shared secret (legacy fallback, still supported)
+    anything else    -> rejected (including alg:none - JWT confusion attack)
+
+  Requires CRN_SUPABASE_URL to be set. That is now the setting that matters.
+
+VERIFIED END TO END
+  Created a real Supabase user via the Auth Admin API, signed in with the anon
+  key, got a real ES256 token, called POST /session/start -> 200. The test user
+  was deleted afterwards.
+
+RELATED BUG FIXED AT THE SAME TIME
+  The token's `role` claim is "authenticated" - that is the POSTGRES role, not
+  patient|clinician|admin. Old code fell back to it, so AuthedUser.role became
+  "authenticated", a value users.role may not hold. App role now comes from
+  app_metadata.role (server-controlled), then user_metadata.role, else
+  "patient". app_metadata wins because a user can edit their own user_metadata
+  and would otherwise be able to self-promote to clinician.
+
+
+================================================================================
+2. NOTHING EVER CREATED A `users` ROW
+================================================================================
+Second blocker, immediately behind the 401.
+
+Every authenticated route did:
+    select(User).where(User.supabase_auth_id == user.user_id)
+and raised 404 when empty. NO code path anywhere - no router, service, or
+migration - ever INSERTed a User. Only tests constructed one.
+
+So a real user could sign up, log in, hold a valid token, and still never start
+a session. routers/auth.py described provisioning as happening "on first
+onboarding, not here", but no onboarding endpoint existed anywhere.
+
+FIX
+  New file: backend/utils/profile_utils.py
+    get_or_create_profile()  - idempotent, race-safe (the unique constraint on
+                               supabase_auth_id settles concurrent inserts)
+    require_profile()        - for read-only routes
+    require_profile_role()   - authorizes against the STORED role, not the claim
+  Wired into GET /auth/me and POST /session/start.
+
+  Nothing clinical is invented at provisioning: emergency_contact_* stay NULL,
+  cfc_session_count starts at 0, cfc_hidden_state_blob starts NULL.
+
+
+================================================================================
+3. VOICE PIPELINE - WAS COMPLETELY NON-FUNCTIONAL
+================================================================================
+FOUR INDEPENDENT FAILURES
+
+3.1  openai-whisper shells out to an `ffmpeg` BINARY. Not installed, not
+     pip-installable, and openai-whisper does not support Python 3.13.
+     -> switched to faster-whisper (CTranslate2 + PyAV, decodes in-process)
+
+3.2  Every audio chunk was written to a NamedTemporaryFile on disk, while the
+     module docstring claimed "never written to disk" - Section 14's core
+     privacy promise. Unlinking afterwards is NOT never-writing: the bytes
+     reach the filesystem, survive a crash between write and unlink, and on a
+     journalled or copy-on-write filesystem can outlive the unlink.
+     -> decode_to_pcm() now decodes entirely in memory. A test asserts the
+        filesystem is never touched (monkeypatches open + NamedTemporaryFile).
+
+3.3  duration_ms was computed as len(bytes)/(2*sample_rate), i.e. assuming raw
+     16-bit PCM. The browser sends compressed WebM/Opus, so this was a
+     compressed byte count reported as milliseconds - roughly 20x short. It
+     was landing in session_events.utterance_duration_ms.
+     -> now measured from the decoded samples.
+
+3.4  TTS wrote to a hard-coded "/tmp/crn_tts_tmp.wav" - which does not exist on
+     Windows, AND was one fixed filename shared process-wide, so two concurrent
+     sessions could be read each other's questions.
+     Coqui TTS (the spec's engine) has no Python 3.13 wheel.
+     -> switched to pyttsx3 (OS speech engine; SAPI5 on Windows). Offline, no
+        key, no model download. Per-call temp path.
+
+INSTALL
+  pip install faster-whisper pyttsx3
+  (faster-whisper downloads model weights from HuggingFace on FIRST RUN -
+   needs network once. Cached under ~/.cache/huggingface/)
+
+VERIFIED
+  Round trip: pyttsx3 speech -> WebM/Opus (what MediaRecorder produces) ->
+  in-memory decode -> Whisper -> transcript came back EXACT.
+
+3.5  ANTI-HALLUCINATION (added later, after seeing real session transcripts)
+     Real output looked like:
+         "How are you? How are you?"
+         "I'm not sure if you can see it. I'm not sure if you can see it."
+     That doubling is Whisper's decoder LOOPING, not mishearing. It matters
+     more than in a normal captions app, because that text becomes what Agent A
+     classifies, what the SAFETY GATE scans for crisis language, and a permanent
+     session_events row in the clinical record.
+
+     Settings added to model.transcribe():
+         condition_on_previous_text=False   <- biggest fix. Each 5s chunk is an
+                                               independent window, so conditioning
+                                               on prior text only feeds the loop
+         temperature=0.0                    <- the fallback temperature sweep
+                                               escapes a bad decode by SAMPLING,
+                                               making unclear audio MORE inventive
+         no_speech_threshold=0.6
+         compression_ratio_threshold=2.4    <- high gzip ratio == repetition
+
+     IF STILL POOR: set CRN_WHISPER_MODEL_SIZE=base (or small). `tiny` is the
+     weakest model in the family and you are hearing its limits.
+
+
+================================================================================
+4. OTHER REAL BUGS FOUND (all fixed, all now have tests)
+================================================================================
+4.1  THE CRISIS PATH WAS DEAD
+     routers/websocket.py passed  kill_pending_ollama=
+     to a constructor whose parameter is  kill_pending_ollama_call=
+     All arguments are passed by keyword -> TypeError on construction. That
+     call site sits inside `if gate.result.should_override:` - the ONE branch
+     that never runs in an ordinary session. It would have raised for the first
+     time during a REAL CRISIS, skipping the SMS to the emergency contact, the
+     crisis_events audit row, and the UI override. No existing test caught it
+     because none of them ever built the coordinator.
+
+4.2  IDOR ON POST /session/end
+     It looked the session up by id and never used the authenticated user (the
+     `user` parameter was accepted and unused - the linter flagged it). Any
+     account could end, aggregate over, and write a reflection onto any other
+     patient's session by guessing its id, and would receive that session's
+     averages in the response.
+
+4.3  WS /session/stream HAD NO AUTHENTICATION AT ALL
+     Anyone who could reach the port could attach to any session by id and
+     receive that patient's live transcripts, classifications and crisis
+     overrides - and by sending frames, could WRITE fabricated glove ticks and
+     utterances into their record. Now verifies a token (passed as a query
+     parameter, because a browser cannot set headers on a WS handshake) and
+     confirms session ownership before accepting.
+
+4.4  /session/end 500'd ON EVERY CALL (on SQLite)
+     `datetime.now(timezone.utc) - session.started_at` raised
+     "can't subtract offset-naive and offset-aware datetimes".
+     SQLite returns NAIVE datetimes even for DateTime(timezone=True); Postgres
+     returns aware ones. So it worked in prod and broke in dev.
+     -> new backend/utils/time_utils.py (as_utc / utcnow / hours_between),
+        normalising at the boundary rather than at each call site.
+
+4.5  POSTGRES COLUMN-CASE DRIFT (would break Supabase entirely)
+     ORM had  delta_R, delta2_R, last_3_delta2R
+     DDL had  delta_r, delta2_r, last_3_delta2r
+     Postgres folds unquoted identifiers to lowercase; SQLAlchemy quotes any
+     name that is not already lowercase -> "delta_R". Those are different
+     columns. Every read and write touching a resilience derivative fails on
+     Supabase with:
+         column "delta_R" does not exist
+     INVISIBLE IN DEV, because SQLite column-name matching is case-insensitive.
+     -> mapped_column("delta_r", ...) etc. The Python attribute name is
+        unchanged, so no reader had to change.
+     -> tests/test_schema_parity.py now compares ORM vs docs/schema.sql in both
+        directions and pins the lowercase rule.
+
+4.6  RLS ENABLED WITH ZERO POLICIES ON 4 TABLES
+     session_events, crisis_events, cfc_trajectory_log and pattern_summaries
+     had `alter table ... enable row level security` and no policy at all.
+     In PostgreSQL that is DENY ALL, not "not yet configured". On Supabase
+     those tables would be completely unreadable - journal, dashboard and PDF
+     export all empty - while working fine on SQLite, which has no RLS.
+     -> policies written out in full in docs/schema.sql, plus users_self_insert.
+
+4.7  FABRICATED RESILIENCE SCORE
+     `resilience_score=session.cfc_output or 0.0` wrote the MINIMUM possible
+     resilience whenever the model never ran (a crash, no audio, torch
+     missing). 0.0 is not "no score", it is "rock bottom", and it fed the trend
+     line, the clinician graph, and the safety gate's Check B seed.
+     -> no trajectory row is written at all when cfc_output is None.
+
+4.8  WS RECEIVE LOOP CRASHED ON EVERY NORMAL DISCONNECT
+     The loop used raw `ws.receive()`, which - unlike receive_json - returns a
+     disconnect MESSAGE rather than raising. Nothing checked for it, so a client
+     disconnect fell through both branches, looped, called receive() again, and
+     Starlette raised:
+         RuntimeError: Cannot call "receive" once a disconnect message has
+         been received.
+     Every ordinary end-of-session logged an unhandled exception.
+
+4.9  FRONTEND: endSession() sent NO Authorization header at all.
+
+4.10 FRONTEND: TTS audio was hard-coded to `data:audio/mpeg`, but the local
+     engine returns WAV -> every locally-voiced question decoded as a broken
+     MP3 and played nothing, silently. Now reads audio_mime_type off the
+     message.
+
+
+================================================================================
+5. THE TALK BOT / CONVERSATION
+================================================================================
+The check-in was silent in BOTH directions, for two unrelated reasons.
+
+5.1  THE OPENING TURN NEVER EXISTED
+     utils/greeting_utils.build_greeting() has been in the repo since the first
+     commit and was called from NOWHERE. Technical-flow step 1.7 ("FastAPI
+     generates context-aware TTS greeting") was simply unimplemented, so a
+     session opened in silence.
+     -> now sent on WS connect, varying with first-session and days-since-last.
+
+5.2  THE FRONTEND THREW AWAY EVERY TRANSCRIPT
+     The backend sent `transcript_ack` after every chunk. LiveSession.tsx's
+     message switch had no case for it, so it fell through `default: break`.
+     There was no way anywhere in the UI to tell working transcription from
+     silence from a dead speech pipeline - all three looked identical.
+
+5.3  AGENT B DISCARDED USABLE QUESTIONS
+     It rejected any generation that did not literally end in "?" within the
+     word budget. An instruction-tuned model asked for "ONLY the question"
+     replies "Sure! Here's a Socratic question: ..." constantly - the question
+     was right there and was thrown away, so the turn was skipped entirely.
+     -> extract_question() parses it out. This is PARSING, not repair: the
+        returned span is always a verbatim substring of what the model
+        produced. Nothing is invented, reworded or completed.
+     -> ONE retry with a tightened prompt before giving up. The retry
+        re-prompts the SAME model from the SAME committed Agent A JSON, so
+        epistemic isolation (Section 11) is unchanged - a test asserts the
+        transcript cannot leak through the retry.
+
+ARCHITECTURE NOTE - DO NOT UNDO THIS
+     The greeting and every Agent B question go through ONE function,
+     routers/websocket.py::_send_bot_turn. There is exactly one place in the
+     codebase that builds a `question` payload, and a test asserts that count.
+     The conversation persists to the EXISTING session_events table
+     (event_type='socratic_question'). No new table, no second bot, no parallel
+     path. This was a deliberate requirement: no overlapping layers.
+
+UI
+     The "Show what I'm saying" toggle was REMOVED. The conversation is always
+     visible (bot left, you right, auto-scrolling). Section 7's actual rule is
+     no SCORES during a live session - tension, resilience, suppression index.
+     That is untouched and still enforced. A conversation is not a score.
+
+
+================================================================================
+6. OLLAMA - COMMANDS RUN, AND WHAT WENT WRONG
+================================================================================
+Agent A and Agent B both require a local Ollama server. It was NOT installed,
+which is why the UI showed
+    "Cognitive-distortion classification is not running this session."
+and why no AI reply ever appeared.
+
+ATTEMPT 1 - winget  (FAILED, do not bother)
+    winget install --id Ollama.Ollama --accept-source-agreements \
+                   --accept-package-agreements --silent
+  Stalled indefinitely on the download with ~1.2s of CPU. Killed after 10+ min.
+  `winget list --id Ollama.Ollama` -> "No installed package found".
+
+ATTEMPT 2 - standalone zip  (WORKED for the runtime)
+  Chosen deliberately: no system install, no admin rights, fully reversible,
+  and gitignored under .tools/.
+
+    # PowerShell
+    $dir = "C:\Lang\crn\.tools"
+    New-Item -ItemType Directory -Force -Path $dir
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -UseBasicParsing `
+      -Uri "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip" `
+      -OutFile "$dir\ollama.zip"
+    Expand-Archive -Path "$dir\ollama.zip" -DestinationPath $dir -Force
+
+  The zip is ~1.46 GB (1,392 MB) - it bundles the CPU, CUDA and ROCm runtimes.
+  The extracted CPU-only runtime is a fraction of that. Took ~15 minutes here.
+
+    # start the server (leave it running)
+    cd /c/Lang/crn/.tools && ./ollama.exe serve
+
+    # verify
+    curl -s http://localhost:11434/api/tags        # -> {"models":[]}
+    ./ollama.exe --version                          # -> 0.33.2
+
+ATTEMPT 3 - pulling the model  (STILL FAILING AS OF WRITING)
+    ./ollama.exe pull llama3.2:3b
+
+  Fails repeatedly with:
+      Error: max retries exceeded: read tcp ...:443:
+      wsarecv: An established connection was aborted by the software
+      in your host machine.
+  The download stalls around 198 MB / 2.0 GB at ~125 KB/s, then aborts. This is
+  a NETWORK problem on this host (unstable connection to the model CDN), not an
+  Ollama problem and not a CRN problem.
+
+  TRAP: `ollama pull ... | tail -5` reports exit code 0 even when the pull
+  FAILS, because the exit code comes from `tail`. Always verify with:
+      curl -s http://localhost:11434/api/tags | grep llama3.2:3b
+
+  Retry loop used:
+      for i in 1 2 3 4 5 6 7 8; do
+        ./ollama.exe pull llama3.2:3b >> pull.log 2>&1
+        curl -s http://localhost:11434/api/tags | grep -q "llama3.2:3b" && break
+        sleep 5
+      done
+
+  IF IT KEEPS FAILING ON THE NEXT MACHINE:
+    - retry on a better connection; ollama resumes partial downloads
+    - or copy the blobs directly from a machine that already has it:
+        %USERPROFILE%\.ollama\models\   (both blobs/ and manifests/)
+    - or use a smaller model: ./ollama.exe pull llama3.2:1b   (~1.3 GB)
+
+WHY llama3.2:3b AND NOT llama3:8b (which the PRD/TRD name)
+  This machine is CPU-only. TRD line 414 sets the criterion
+      "Agent A + Agent B full inference < 8 seconds"
+  Two sequential 8B generations per turn measure well past that on CPU. A 3B
+  model meets it. On GPU hardware set CRN_OLLAMA_MODEL=llama3:8b - NOTHING else
+  in the pipeline changes. config.py documents this at the OLLAMA_MODEL field.
+
+STATUS CHECK SCRIPT (written this session; read-only, safe to run any time)
+    cd /c/Lang/crn && ./check-ollama.sh
+
+
+================================================================================
+7. CONFIG / SECRETS
+================================================================================
+backend/.env and frontend/.env are BOTH gitignored (verified with
+`git check-ignore -v`). The .env.example files document every key.
+
+CRITICAL SETTINGS
+  CRN_SUPABASE_URL          <- REQUIRED for ES256 projects (this is one).
+                               Without it, asymmetric tokens cannot be verified
+                               at all and every login 401s.
+  CRN_SUPABASE_JWT_SECRET   <- legacy HS256 only. Cannot verify ES256.
+                               Setting both is fine; the token header picks.
+  CRN_OLLAMA_MODEL=llama3.2:3b
+  CRN_WHISPER_MODEL_SIZE=tiny        (bump to `base` if accuracy is poor)
+  CRN_TTS_PROVIDER=pyttsx3
+  VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY   <- frontend. WITHOUT THESE,
+      createClient() throws during module import and the app renders blank.
+
+*** SECURITY TODO - NOT YET DONE ***
+  The Supabase SERVICE_ROLE key and the JWT SECRET were pasted into a chat
+  transcript during this session. They should be ROTATED in the Supabase
+  dashboard. The anon / publishable key is public by design and is fine.
+
+
+================================================================================
+8. TESTS ADDED THIS SESSION (146 -> 222)
+================================================================================
+  tests/test_auth_verification.py         13  ES256 + HS256, expiry, alg:none,
+                                              wrong-key, role derivation
+  tests/test_session_api_flow.py          13  full REST flow over a real DB:
+                                              provisioning, IDOR, double-end
+  tests/test_voice_pipeline.py            12  TTS -> WebM/Opus -> STT round trip,
+                                              no-disk-write, duration, decode errors
+  tests/test_schema_parity.py             15  ORM vs docs/schema.sql both ways,
+                                              identifier case, RLS coverage
+  tests/test_crisis_coordinator_wiring.py  3  the kwarg mismatch, statically and
+                                              behaviourally
+  tests/test_conversation_turns.py        16  greeting, question extraction,
+                                              retry, epistemic isolation
+  tests/test_ws_conversation_e2e.py        4  real WS handshake, greeting
+                                              arrives, persistence, auth refusals
+
+WHY THE ORIGINAL 146 MISSED ALL OF THIS
+  They were entirely pure-logic unit tests. Nothing ever called a router with a
+  token and a database attached, and nothing ever put audio through the voice
+  path. Every part worked in isolation; almost nothing was joined up.
+
+
+================================================================================
+9. STILL OPEN / DECISIONS FOR A HUMAN
+================================================================================
+9.1  llama3.2:3b is NOT yet pulled (network failures, see section 6). Until it
+     is, the bot greets you and transcribes you but cannot ask follow-up
+     questions. The UI says so explicitly rather than just looking quiet.
+
+9.2  SUPPRESSION_HRV_MIN = 0.65 is measured to be satisfied by 75.2% of ordinary
+     healthy-adult 30-second windows (21,592 windows, 9 adults aged 24-55,
+     PhysioNet RR-interval database). It is close to always-true, so it
+     contributes almost nothing to the four-condition suppression conjunction -
+     the specificity is carried entirely by the other three conditions.
+     Measured candidates, same data, same normalisation:
+         >= 0.877  -> bottom 25% of SDNN
+         >= 0.933  -> bottom 10%
+         >= 0.960  -> bottom  5%
+     NOT CHANGED. Picking one is a clinical decision, not an engineering one,
+     and config.py / Section 0.5 forbids silent threshold drift. Flagged for the
+     clinical lead. tests/test_hrv_calibration.py pins the measurement so it
+     cannot be quietly forgotten.
+
+9.3  THE CfC POPULATION PRIOR IS STILL TRAINED ON SYNTHETIC ARCHETYPES.
+     It CANNOT be retrained on the real PhysioNet data: that dataset has no
+     resilience label, no distortion severity and no pose channel, so there is
+     nothing to supervise a resilience regressor against. This is a
+     DATA-ACQUISITION problem, not a code problem. Do NOT "fix" it by inventing
+     labels. Real data is currently used for CONSTANT CALIBRATION only
+     (DEMO_BPM_RANGE, DEMO_SDNN_RANGE_MS). Reproduce with:
+         python -m ml.validation.hrv_reference
+
+9.4  Section 7 says no scores during a live session. Still enforced. If anyone
+     adds a tension or resilience readout to LiveSession.tsx, that is a spec
+     violation, not a feature.
+
+9.5  routers/clinician.py and routers/export.py use require_role() against the
+     TOKEN claim rather than the stored users.role. Low risk - both also gate on
+     an active clinician_patient_links row AND consent_clinician_access - but
+     inconsistent with profile_utils.require_profile_role(). Worth unifying.
+
+
+================================================================================
+10. HOW TO BRING IT ALL UP ON A NEW MACHINE
+================================================================================
+  # backend
+  cd backend
+  pip install -r requirements.txt
+  cp .env.example .env        # then fill in CRN_SUPABASE_URL at minimum
+  uvicorn main:app --reload
+
+  # frontend
+  cd frontend
+  npm install
+  cp .env.example .env        # VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY
+  npm run dev                 # http://localhost:5173
+
+  # LLM (needed for AI replies only) - see section 6
+  cd .tools && ./ollama.exe serve      # must be running BEFORE a check-in starts
+  ./ollama.exe pull llama3.2:3b
+
+  # sanity
+  cd backend && python -m pytest -q     # expect 222 passed
+  cd frontend && npx tsc --noEmit       # expect clean
+
+  The first check-in downloads the Whisper weights (~75 MB for `tiny`) from
+  HuggingFace. Needs network once, then it is cached.

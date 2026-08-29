@@ -1,0 +1,633 @@
+╔══════════════════════════════════════════════════════════════════════════════════╗
+║                   COGNITIVE RESILIENCE NEXUS (CRN)                             ║
+║                      SHORTLISTING PITCH DOCUMENT                               ║
+║              "The 99.4% of the week that therapy cannot reach."                ║
+╚══════════════════════════════════════════════════════════════════════════════════╝
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+OPENING LINE — THE ONE SENTENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+"We built a system that measures what people are holding back —
+not just what they say — by detecting the divergence between their
+skeletal posture and their physiological state, using a Liquid Neural
+Network that evolves its model of your mind continuously over time,
+not session by session."
+
+That's the pitch in one breath. Everything that follows proves it.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 1: THE PROBLEM — STATED WITH NUMBERS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+India has 0.3 psychiatrists per 100,000 people.
+The WHO calls this a crisis. We call it an opportunity for technology.
+
+The standard of clinical care is a 45–60 minute therapy session, once a week.
+That's less than 0.6% of a patient's waking hours.
+
+For the remaining 99.4% of their week:
+  — They have no structured observation.
+  — Their therapist operates on memory, not data.
+  — Crisis trajectories build unseen, over days.
+
+Every existing mental health tech solution — Woebot, Wysa, Limbic,
+Youper, ieso — addresses the "what they say" problem.
+
+None of them address the "what they're not saying" problem.
+
+Suppression is the clinical signal that has never been measured automatically.
+A patient speaks calmly. Their posture is composed. Their words are measured.
+But their heart rate variability has collapsed. Their fingers are clenched.
+They are physiologically screaming while externally performing composure.
+
+This is the signal therapists spend years learning to detect in the room.
+It has never been quantified by any CBT support software in the literature.
+
+CRN quantifies it.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 2: THE SOLUTION — WHAT CRN IS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CRN is a multimodal clinical decision-support system. Not a chatbot.
+Not a wellness app. A structured observation pipeline.
+
+Three input modalities run simultaneously:
+
+MODALITY 1 — VOICE
+  User speaks naturally during a 10–15 minute daily check-in.
+  OpenAI Whisper (local Python process) transcribes 5-second audio
+  chunks in real time. Raw audio is never stored. Only the transcript.
+
+MODALITY 2 — POSTURE
+  MediaPipe Pose runs as a WebAssembly module inside the browser,
+  tracking 33 skeletal landmarks from the webcam at ~30 FPS.
+  Shoulder elevation, forward head posture, and wrist velocity are
+  combined into a tension_pose score every second.
+  The user sees no visualization. The camera runs invisibly.
+
+MODALITY 3 — PHYSIOLOGY (The CRN Glove)
+  A ₹900 fingerless sensing glove worn during the session.
+  Arduino Nano with MAX30102 (PPG/HRV), MPU6050 (IMU/fidget),
+  and 4 flex sensors (finger clench).
+  Connected via USB. Browser reads the stream via Web Serial API.
+  Every 200ms: one CSV line — HRV tension, fidget score, clench score.
+  Browser batches these into a glove_tension_vector every 1000ms.
+
+These three modalities feed a single continuous intelligence layer:
+
+INTELLIGENCE LAYER — CfC Liquid Neural Network
+  A Closed-form Continuous-time recurrent network (MIT CSAIL / ncps library).
+  Not a transformer. Not sentiment analysis. An ODE-driven temporal model
+  that maintains a 32-dimensional hidden state representing the patient's
+  cognitive resilience — updated at every session, never reset.
+
+THE SUPPRESSION INDEX — The Novel Clinical Signal
+  suppression_index = composite_glove_tension − tension_pose
+
+  Positive suppression index: the body is stressed while the presentation
+  is calm. CRN detects this cross-modal dissociation automatically and
+  logs it as a suppression event — a clinical artifact unavailable from
+  any other system.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 3: THE TECHNOLOGY STACK — JUDGE-FACING VERSION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+We want to be precise about what this stack is. Every component is chosen
+for a specific reason. There is no padding.
+
+┌─────────────────────────────────────────────────────────────────────┐
+│ LAYER            │ TECHNOLOGY              │ WHY THIS               │
+├─────────────────────────────────────────────────────────────────────┤
+│ Frontend         │ React 18 + Vite +        │ WebAssembly host for   │
+│                  │ Tailwind CSS             │ MediaPipe + Web Serial │
+├─────────────────────────────────────────────────────────────────────┤
+│ Hardware I/O     │ Web Serial API (Chrome)  │ Direct USB ↔ browser   │
+│                  │ + Arduino Nano           │ without drivers        │
+├─────────────────────────────────────────────────────────────────────┤
+│ PPG/HRV          │ MAX30102 breakout (₹150) │ SDNN-derived HRV       │
+│ fidget           │ MPU6050 breakout (₹80)   │ Wrist acceleration RMS │
+│ clench           │ 4x flex sensors (₹400)   │ Finger bend resistance │
+├─────────────────────────────────────────────────────────────────────┤
+│ Pose Estimation  │ MediaPipe Pose (WASM)    │ 33 landmarks, browser- │
+│                  │                          │ side, no data egress   │
+├─────────────────────────────────────────────────────────────────────┤
+│ Speech-to-Text   │ OpenAI Whisper (local)   │ Fully offline, private │
+├─────────────────────────────────────────────────────────────────────┤
+│ LLM Inference    │ Ollama + Llama-3-8B      │ Local CPU/GPU, no API  │
+│                  │ (two isolated agents)    │ cost, epistemically    │
+│                  │                          │ separated pipeline     │
+├─────────────────────────────────────────────────────────────────────┤
+│ Temporal Model   │ ncps CfC (PyTorch)       │ ODE-driven continuous  │
+│                  │ MIT CSAIL library        │ time longitudinal model│
+├─────────────────────────────────────────────────────────────────────┤
+│ TTS              │ ElevenLabs (demo)        │ Warm, non-clinical     │
+│                  │ Coqui TTS (prod)         │ voice output           │
+├─────────────────────────────────────────────────────────────────────┤
+│ Backend          │ Python FastAPI (async)   │ WebSocket + async      │
+│                  │ + uvicorn                │ inference pipeline     │
+├─────────────────────────────────────────────────────────────────────┤
+│ Database         │ SQLite → Supabase        │ Local dev, Row Level   │
+│                  │ PostgreSQL (prod)        │ Security in prod       │
+├─────────────────────────────────────────────────────────────────────┤
+│ Auth             │ Supabase Auth (JWT)      │ Patient/clinician roles│
+├─────────────────────────────────────────────────────────────────────┤
+│ Emergency Alert  │ Twilio SMS API           │ Only data that leaves  │
+│                  │                          │ the device             │
+├─────────────────────────────────────────────────────────────────────┤
+│ PDF Export       │ ReportLab (Python)       │ Clinician-grade report │
+└─────────────────────────────────────────────────────────────────────┘
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 4: THE LIQUID NEURAL NETWORK — EXPLAINED FOR JUDGES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+This is the most technically ambitious part of CRN. We want to be clear
+about what it is and why it matters.
+
+WHAT STANDARD APPS DO
+Every mental health app analyzes a session and shows you a score.
+Tomorrow, they forget everything. The score is a snapshot, not a model.
+
+WHAT CRN DOES
+CRN's CfC network maintains a continuously evolving cognitive model
+that NEVER resets. Every session updates the hidden state. The state
+carries forward across days, weeks, months.
+
+HOW THE CfC WORKS
+The hidden state dynamics are governed by an ODE:
+  dh/dt = −h/τ(x,t) + f(x, h, t)
+
+τ (tau) is the TIME CONSTANT — how fast the hidden state evolves.
+In CRN, tau is MODULATED by the merged tension signal:
+
+  merged_tension = 0.5 × pose_tension + 0.5 × glove_tension
+
+High tension → small tau → fast evolution → high sensitivity.
+Low tension → large tau → stable model → resistant to noise.
+
+When suppression_index > 0.4 (patient is physiologically stressed but
+posturely calm), tau is driven by the glove channel alone — because the
+body is the truthful channel. The CfC model listens to what cannot be faked.
+
+THE RESILIENCE SCORE AND ITS DERIVATIVES
+  R = resilience score output from CfC (0.0–1.0)
+  dR/dt = rate of change
+  d²R/dt² = acceleration of change (second derivative)
+
+The safety gate fires on d²R/dt² < −0.15/hour², not on R itself.
+
+Translation: we don't wait for the patient to hit bottom.
+We detect that they are FALLING FASTER, before they land.
+
+This is fundamentally different from every existing CBT support system.
+Derivative-triggered crisis escalation is not described in any published
+mental health AI literature. This is a research contribution, not a feature.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 5: THE CRN GLOVE — WHY HARDWARE CHANGES EVERYTHING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The glove is not a gimmick. It is the measurement instrument for a
+clinical signal that cannot be obtained any other way.
+
+WHY WE NEEDED HARDWARE
+Suppression — physiological arousal beneath postural calm — cannot be
+measured from video or audio alone. You need direct physiological access
+to the peripheral nervous system's response. The glove provides this.
+
+WHAT THE SENSORS MEASURE AND WHY
+
+MAX30102 (PPG / Heart Rate / HRV):
+  Heart rate variability (HRV) is the gold standard non-invasive measure
+  of autonomic nervous system state. Low HRV = high sympathetic activation
+  = the body is in a stress response. This is not opinion — this is
+  established autonomic neuroscience.
+
+MPU6050 (Accelerometer / Gyroscope / Fidget Score):
+  Physical restlessness correlates with hyperarousal.
+  When a hard question lands, the hand moves — a micro-response that
+  often precedes verbal acknowledgment by seconds.
+
+4x Flex Sensors (Finger Clench):
+  This is the signal that no other system measures in this context.
+  A clenched hand is a suppression behavior — physically holding on,
+  physically containing the response. People clench without realizing it.
+  The flex sensors make this invisible behavior legible.
+
+THE SUPPRESSION SIGNATURE (all 4 conditions simultaneously):
+  fidget_score  < 0.25  → externally calm, not restless
+  clench_score  > 0.70  → fingers are clenched (holding on)
+  hrv_tension   > 0.65  → autonomic system is under load
+  tension_pose  < 0.40  → posture looks composed
+
+When all four are true simultaneously, CRN logs a suppression event.
+
+ASSEMBLY: ALL UNDER ₹900, NO SOLDERING
+  MAX30102 breakout — ₹150 (fingertip position)
+  MPU6050 breakout  — ₹80  (wrist pocket)
+  4x flex sensors   — ₹400 (dorsal finger surface)
+  Dupont wires, resistors, copper tape, fingerless glove — ₹270
+
+Everything connects via Dupont jumper wires.
+The Arduino and MPU6050 sit in a wrist pocket.
+The USB cable runs from the wrist to the laptop.
+Chrome reads the data stream directly via Web Serial API.
+
+DEMO POWER: The presenter wears the glove during the pitch.
+The judges watch the tension vector respond in real time to what is
+being said. The hardware on the hand makes the data feel real in a way
+no slide can achieve. When the presenter says "I'm fine" while clenching —
+and the suppression index spikes on screen — the room understands everything.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 6: THE MULTI-AGENT AI PIPELINE — WHY TWO AGENTS, NOT ONE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The LLM layer is the most sophisticated part of the pipeline.
+It is intentionally two agents, separated by a database commit barrier.
+
+AGENT A — COGNITIVE DISTORTION CLASSIFIER
+  Model: Llama-3-8B via Ollama (local)
+  Context: transcript + merged_tension + suppression_index
+  Task: Which of the 12 CBT cognitive distortions is present? How severe?
+  Output: Strict JSON committed to database immediately.
+    { primary_distortion, severity, evidence_quote, confidence, secondary_distortion }
+
+  The suppression index is fed into Agent A's context. If the patient
+  speaks calmly but their suppression_index is 0.72, Agent A knows the
+  severity weighting should account for what is being held back.
+
+AGENT B — SOCRATIC QUESTION GENERATOR
+  Input: ONLY Agent A's committed JSON. Agent B has never seen the transcript.
+  Task: Generate a Socratic question that challenges the distortion.
+
+WHY THE DB COMMIT BARRIER?
+
+If a single LLM sees the transcript, classifies it, and immediately
+generates a response — there is a tautology risk. The Socratic question
+becomes a paraphrase of the transcript, reframed as a question.
+"You said you always fail. Do you really always fail?" This is not
+therapy. It is a word game.
+
+By committing Agent A's classification to the database before Agent B
+receives any input, CRN enforces hard epistemic isolation. Agent B can
+only respond to the clinical judgment — the distortion type, the severity,
+the evidence — not the words themselves. The Socratic question is
+generated from structure, not from surface-level text matching.
+
+This two-agent architecture with DB-mediated epistemic isolation is not
+described in any published CBT support system literature.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 7: THE SAFETY GATE — A SYSTEM THAT PROTECTS LIVES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The safety gate is the most important part of CRN. It runs before any
+LLM call, deterministically, in under 200ms.
+
+The LLM is NOT in the safety loop. It cannot be — LLMs hallucinate,
+and hallucination in a crisis detection system is unacceptable.
+
+THREE CHECKS, RUNNING IN PARALLEL:
+
+CHECK A — LEXICAL CRISIS DETECTION
+  Negation-aware regex against a curated crisis lexicon.
+  Context: last 3 transcript segments (negation window).
+  "I don't want to hurt myself" → NO trigger
+  "I want to hurt myself" → TRIGGER
+  Lexical precision is surgical, not broad.
+
+CHECK B — TRAJECTORY CRISIS DETECTION
+  Condition: d²R/dt² < −0.15/hour²
+  This is the predictive check. It fires when the patient's resilience
+  is accelerating downward — before they have said anything alarming.
+  It fires because the CfC's continuous model has seen the trend building
+  over multiple sessions, across days.
+
+CHECK C — PHYSIOLOGICAL SUPPRESSION CO-OCCURRENCE
+  Fires when Check A triggers AND suppression_index > 0.50.
+  Does not independently trigger crisis override.
+  Enriches the crisis record and the SMS with suppression context.
+  The emergency contact receives: "Physiological suppression indicators
+  were also active during this alert."
+
+IF CHECK A OR B FIRES:
+  1. Kill any pending LLM call immediately
+  2. WebSocket push CRISIS_OVERRIDE to frontend
+  3. React routes to emergency screen
+  4. 3-second countdown with "I'm okay" cancel button
+  5. Emergency helplines rendered (tel: format, tap-to-call)
+  6. If not cancelled: Twilio SMS to emergency contact
+  7. System does not re-enter normal mode
+
+End-to-end latency from detection to UI change: under 2 seconds.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 8: THE CLINICAL OUTPUT — WHAT THERAPISTS ACTUALLY GET
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CRN produces two outputs for clinicians:
+
+OUTPUT A — REAL-TIME DASHBOARD
+  Trajectory graph: resilience score across all sessions.
+  Session heatmap: distortion severity by session by type.
+  Suppression timeline: suppression_index over time.
+  Evidence quotes: verbatim transcript substrings per distortion event.
+  Suppression events: clench/hrv/fidget breakdown per event, with
+    concurrent transcript if utterance was active.
+
+OUTPUT B — CLINICAL PDF (4 Pages, ReportLab)
+
+  Page 1: Executive Summary
+    Glove enrollment status, average suppression index over period,
+    suppression event count, primary distortion pattern, trajectory summary.
+
+  Page 2: Session Heatmap
+    Calendar-style. Each session colored by distortion severity.
+    Suppression index column alongside distortion type columns.
+
+  Page 3: Evidence Quotes
+    Every verbatim transcript excerpt that triggered a distortion
+    classification. Suppression events listed alongside with
+    clench/HRV/fidget breakdown and concurrent transcript.
+    Footer: "Suppression events are cross-modal physiological
+    observations. Not clinical diagnostic signals."
+
+  Page 4: Trajectory Graph
+    Resilience score over time with first and second derivative trendlines.
+    Optional orange markers at suppression event timestamps.
+    Crisis events marked.
+
+This is not a dashboard screenshot. This is a structured clinical
+document that a therapist can print, annotate, and bring to a session.
+The suppression events on Page 3 tell the clinician which conversations
+to ask about — conversations the patient may not remember as significant.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 9: THE FOUR NOVEL TECHNICAL CLAIMS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+We make four claims that are, to our knowledge, not present in any
+published CBT support system literature.
+
+CLAIM 1 — DERIVATIVE-TRIGGERED CRISIS ESCALATION
+  Safety gate fires on d²R/dt² (second derivative of resilience),
+  not on R (absolute score). Detects accelerating decline before threshold.
+  No published system implements this.
+
+CLAIM 2 — MERGED PHYSIOLOGICAL+POSTURAL TENSION AS CfC ODE TAU MODULATOR
+  merged_tension = 0.5×pose + 0.5×glove modulates the CfC time constant.
+  Suppression-aware routing: when suppression_index > 0.4, glove channel
+  preferred (body is the truthful signal when pose underrepresents stress).
+  Not described in any CfC mental health application in the literature.
+
+CLAIM 3 — EPISTEMICALLY ISOLATED MULTI-AGENT CBT PIPELINE
+  Agent A commits distortion classification to DB.
+  Agent B receives only the committed JSON — never the transcript.
+  Hard epistemic boundary prevents tautological Socratic generation.
+  Not described in any published CBT support system.
+
+CLAIM 4 — MULTIMODAL SUPPRESSION DETECTION VIA CROSS-MODAL TENSION DISSOCIATION
+  Formal: "Multimodal suppression detection via cross-modal tension
+  dissociation between skeletal pose estimation and peripheral
+  physiological sensing."
+  suppression_index = composite_glove_tension − tension_pose.
+  Pattern: low fidget, high clench, high HRV tension, low postural tension.
+  Quantifies physiological arousal hidden beneath behavioral calm.
+  Not described in any existing CBT support system literature.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 10: PRIVACY AND REGULATORY POSITIONING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Privacy is not a feature in CRN. It is the architecture.
+
+ALL OF THE FOLLOWING ARE NEVER PERSISTED:
+  - Raw audio
+  - Raw video
+  - Raw glove serial stream
+  - Any personally identifiable sensor data
+
+ALL AI INFERENCE RUNS LOCALLY:
+  Whisper, Ollama/Llama-3-8B, MediaPipe, CfC network.
+  Nothing sensitive leaves the device.
+
+THE ONLY DATA THAT LEAVES THE DEVICE:
+  The Twilio SMS payload in a crisis event.
+  That's it.
+
+REGULATORY FRAMING:
+  CRN is positioned as a "clinical decision support tool" — it provides
+  structured observational data to licensed clinicians.
+  It is NOT a medical device, NOT a diagnostic tool, NOT SaMD Class C/D
+  under India Medical Devices Rules 2017.
+
+  The CRN Glove is explicitly an observational instrument providing
+  derived features to a decision support pipeline — not a medical device.
+
+  This framing is both legally sound and clinically honest.
+  CRN observes. It does not diagnose. It does not treat.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 11: THE DEMO SCRIPT — HOW TO PRESENT THIS IN PERSON
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+This is not a slide deck project. The demo IS the pitch.
+
+STEP 1 — WEAR THE GLOVE (before the presentation starts)
+  The presenter has the glove on before judges are seated.
+  The USB cable is already plugged in. The session is live.
+  Judges notice the physical object. The conversation has started
+  before the first word.
+
+STEP 2 — OPEN WITH A QUESTION, NOT A SLIDE
+  "Have you ever been completely fine — told everyone you're fine —
+  while your body was doing something completely different?"
+  (Pause.) "CRN measures that."
+
+STEP 3 — SHOW THE LIVE TENSOR
+  The session UI is open. Point to the tension vector on screen.
+  "Right now, as I'm talking to you, my glove is reading my HRV,
+  my hand's fidget pattern, and my finger clench. This is my
+  physiological tension in real time."
+
+STEP 4 — DEMONSTRATE SUPPRESSION LIVE
+  Say something stressful while deliberately keeping posture relaxed.
+  Grip the edge of the table (or clench fist) under the desk.
+  Watch the suppression index rise on screen while tension_pose stays low.
+  "My posture says I'm calm. My glove says something different.
+  That gap is the suppression index. No existing CBT tool measures that."
+
+STEP 5 — EXPLAIN THE CfC IN ONE SENTENCE
+  "Every session updates a Liquid Neural Network hidden state —
+  32 dimensions that encode everything the system knows about this
+  person's cognitive trajectory. It never resets. The model remembers
+  what a week of sessions felt like, not just this one."
+
+STEP 6 — SHOW THE SECOND DERIVATIVE CLAIM
+  "Our crisis detection fires on the second derivative of the
+  resilience score — acceleration of decline, not the score itself.
+  We detect the fall before it lands. No published system does this."
+
+STEP 7 — SHOW THE CLINICAL PDF (print it or show on screen)
+  "This is what the therapist receives. A structured document.
+  Suppression events on Page 3. Trajectory on Page 4.
+  Evidence quotes. Not a dashboard. A clinical artifact."
+
+STEP 8 — CLOSE WITH THE COST
+  "The glove costs ₹900.
+  The model runs on a laptop.
+  Nothing sensitive leaves the device.
+  The gap between therapy sessions doesn't have to be a black box."
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 12: THE INDIA-SPECIFIC ARGUMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CRN is not a solution looking for an Indian market. It is a solution
+that only makes sense in a country where clinical infrastructure is scarce.
+
+0.3 psychiatrists per 100,000 people means that for most patients,
+weekly therapy is a privilege, not a standard. CRN is designed for the
+reality of the Indian mental health ecosystem — not the US or European
+model of abundant clinical resources.
+
+Everything about the hardware BOM is India-priced:
+  MAX30102 — ₹150 from Robu.in
+  MPU6050  — ₹80 from Robu.in
+  Flex sensors — ₹400 from circuit boards market, Nehru Place
+  Everything else — locally available
+
+The ₹900 total is not a coincidence. It is a design requirement.
+If this system is to matter in India, it needs to be accessible in India.
+
+The software stack is entirely local-first — no API costs for the core
+loop. A patient in a Tier 2 city with a laptop and a Chrome browser
+can run CRN with the same fidelity as someone in a metro.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 13: IMPACT FRAMING — FOR JUDGES WHO WANT NUMBERS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The problem:
+  197 million Indians experience mental illness annually (Lancet, 2019).
+  Treatment gap: 83% (NIMHANS, 2016).
+  Psychiatrist density: 0.3 per 100,000 (WHO, 2021).
+
+The gap CRN fills:
+  99.4% of the patient's week — the time between therapy sessions.
+  No other tool provides structured, multimodal, physiologically-grounded
+  observation during this time.
+
+The clinical value:
+  Clinicians make treatment decisions on reconstructed recall.
+  CRN replaces recall with structured longitudinal data.
+  The therapist walks into Thursday's session knowing what Monday felt like —
+  not what the patient remembers about Monday.
+
+The safety value:
+  Crisis events build over days.
+  The d²R/dt² check detects acceleration before threshold.
+  Derivative-triggered alerting means intervention happens sooner.
+
+The research value:
+  4 novel technical claims, none described in existing literature.
+  Suppression index is a measurable, reproducible construct.
+  Publication pathway: JMIR Mental Health, CHI, AAAI-MAKE.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 14: ANTICIPATED QUESTIONS AND ANSWERS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Q: Isn't this a medical device? Doesn't this require regulatory approval?
+A: No. CRN is a decision support tool. It provides structured observational
+   data to licensed clinicians. It does not diagnose, does not prescribe,
+   does not treat. This positioning is consistent with CDSCO guidelines
+   for Software as a Medical Device — CRN falls outside Class C/D scope
+   because it does not make clinical decisions autonomously.
+
+Q: Isn't the suppression index just HRV in a different name?
+A: No. HRV alone measures autonomic arousal. The suppression index is the
+   DIVERGENCE between physiological arousal and behavioral presentation.
+   A high HRV tension score with a high tension_pose score is just a
+   stressed patient presenting as stressed. A high HRV tension score with
+   a LOW tension_pose score — while clench is high and fidget is low —
+   is a suppressing patient. The cross-modal dissociation is the signal.
+   HRV alone cannot detect suppression. Only the divergence can.
+
+Q: Can you trust an LLM for clinical applications?
+A: CRN uses the LLM for pattern matching against well-defined CBT
+   distortion types — a structured classification task, not clinical
+   judgment. The LLM is not in the safety loop. The crisis gate is
+   deterministic regex + derivative threshold — not LLM-dependent.
+   The LLM output is presented as structured evidence, not diagnosis.
+   Clinicians evaluate it. They do not act on it automatically.
+
+Q: What if the glove isn't available?
+A: Graceful degradation. If Web Serial permission is denied or the
+   glove is absent, the system falls back to pose-only tension (v1.0
+   behavior). The session continues. It's flagged as glove_connected=FALSE
+   in the database and clinical report. Suppression detection is
+   unavailable in that session, but everything else runs normally.
+
+Q: Why Chrome only?
+A: Web Serial API is Chrome-only (Chrome 89+). Firefox does not support it.
+   MediaPipe WASM SIMD also requires Chrome. These are the constraints
+   of the browser hardware interface model. Demo runs on personal laptop.
+
+Q: Isn't this creepy — measuring people without telling them?
+A: The user explicitly installs the glove. The user explicitly grants
+   Chrome Web Serial permission. The user explicitly grants camera access.
+   The session is framed as a journaling ritual, not an evaluation —
+   but the user knows they're in a monitoring system. Nothing is hidden
+   about what is being measured. Observer effect mitigation is about
+   framing (journal, not assessment) — not concealment.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CLOSING STATEMENT — THE ONE THING TO REMEMBER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Every mental health tool built before CRN measures what people say.
+
+CRN is the first system to measure what people are holding back —
+by quantifying the divergence between their skeletal posture and
+their physiological state, using a Liquid Neural Network that
+evolves a continuous model of their cognition over time.
+
+₹900 in hardware.
+A laptop.
+A Chrome browser.
+A therapy session's worth of data that the therapist has never had before.
+
+That's CRN. That's what it is. That's why it matters.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+COGNITIVE RESILIENCE NEXUS (CRN)
+Version 2.0 | IDP Project | VIT Vellore | August 2026
+
+Team submission for shortlisting round.
+All technical claims are original. All components are buildable.
+All novel claims are, to our knowledge, not described in existing
+CBT support system literature.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

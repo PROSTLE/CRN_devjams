@@ -1,0 +1,1047 @@
+COGNITIVE RESILIENCE NEXUS (CRN)
+BACKEND SCHEMA — COMPLETE SPECIFICATION
+Version 2.0 (Glove-Integrated)
+==========================================
+Runtime: Python 3.11+, FastAPI (async), uvicorn
+ORM: SQLAlchemy 2.0 (async) / Supabase client
+DB (dev): SQLite | DB (prod): Supabase PostgreSQL
+Auth: Supabase Auth (JWT) — roles: patient | clinician | admin
+
+CHANGES FROM v1.0:
+  - New table: glove_ticks (physiological telemetry, parallel to tension_ticks)
+  - sessions table: 7 new glove/suppression columns
+  - session_events table: 4 new glove/suppression columns
+  - users table: glove_enrolled BOOLEAN added
+  - cfc_trajectory_log table: suppression_index column added
+  - crisis_events table: suppression fields added to trigger_detail
+  - Pydantic schemas: new TensionGloveMessage, SuppressionEventMessage
+  - WebSocket handler: dual tension stream merge, suppression detection
+  - Safety gate: Check C (physiological suppression co-occurrence) added
+  - New config vars: GLOVE_SUPPRESSION_* thresholds, GLOVE_SERIAL_TIMEOUT
+  - New service: glove_service.py stub (Web Serial is browser-side;
+    backend receives parsed floats, not raw serial)
+
+
+══════════════════════════════════════════
+SECTION 1: DATABASE SCHEMA (ALL TABLES)
+══════════════════════════════════════════
+
+------------------------------------------------------------
+TABLE: users
+------------------------------------------------------------
+id                        UUID          PRIMARY KEY DEFAULT gen_random_uuid()
+supabase_auth_id          TEXT          UNIQUE NOT NULL
+name                      TEXT          NOT NULL
+email                     TEXT          UNIQUE NOT NULL
+role                      TEXT          NOT NULL DEFAULT 'patient'
+                                        -- ENUM: 'patient' | 'clinician' | 'admin'
+emergency_contact_name    TEXT          NULLABLE
+emergency_contact_phone   TEXT          NULLABLE              -- E.164
+emergency_contact_relation TEXT         NULLABLE
+consent_clinician_access  BOOLEAN       DEFAULT FALSE
+cfc_hidden_state_blob     BYTEA         NULLABLE
+                                        -- torch.save 32-unit hidden state tensor
+                                        -- Now trained on 4-element input vector
+cfc_session_count         INTEGER       DEFAULT 0
+last_session_at           TIMESTAMPTZ   NULLABLE
+population_prior_applied  BOOLEAN       DEFAULT TRUE
+                                        -- flips to FALSE after session 5
+glove_enrolled            BOOLEAN       DEFAULT FALSE
+                                        -- TRUE once user has connected glove
+                                        -- and completed first gloved session
+created_at                TIMESTAMPTZ   DEFAULT now()
+updated_at                TIMESTAMPTZ   DEFAULT now()
+
+INDEXES:
+  CREATE INDEX idx_users_supabase_auth_id ON users(supabase_auth_id);
+  CREATE INDEX idx_users_role ON users(role);
+
+RLS: (Unchanged from v1.0)
+  Patient: SELECT/UPDATE own row only
+  Clinician: SELECT patient rows where consent_clinician_access = TRUE
+  Admin: full access
+
+------------------------------------------------------------
+TABLE: clinician_patient_links
+------------------------------------------------------------
+(Unchanged from v1.0)
+id, clinician_id, patient_id, linked_at, active
+UNIQUE(clinician_id, patient_id)
+
+------------------------------------------------------------
+TABLE: sessions
+------------------------------------------------------------
+id                    UUID          PRIMARY KEY DEFAULT gen_random_uuid()
+user_id               UUID          NOT NULL REFERENCES users(id) ON DELETE CASCADE
+session_type          TEXT          NOT NULL DEFAULT 'checkin'
+                                    -- ENUM: 'checkin' | 'extended' | 'crisis_recovery'
+started_at            TIMESTAMPTZ   NOT NULL DEFAULT now()
+ended_at              TIMESTAMPTZ   NULLABLE
+duration_seconds      INTEGER       NULLABLE
+
+-- Pose tension (Channel A)
+avg_tension_pose      FLOAT         NULLABLE    -- mean tension_pose over session
+                                                -- (renamed from avg_tension_index in v1.0)
+
+-- Glove tension fields (Channel B) — NEW in v2.0
+glove_connected       BOOLEAN       NOT NULL DEFAULT FALSE
+                                    -- FALSE if glove absent or Web Serial failed
+avg_glove_tension     FLOAT         NULLABLE    -- mean composite_glove_tension
+avg_hrv_tension       FLOAT         NULLABLE    -- mean hrv_tension
+avg_clench_score      FLOAT         NULLABLE    -- mean clench_score
+avg_fidget_score      FLOAT         NULLABLE    -- mean fidget_score
+avg_bpm               FLOAT         NULLABLE    -- mean BPM over session
+avg_sdnn              FLOAT         NULLABLE    -- mean SDNN (ms) over session
+
+-- Merged tension
+avg_merged_tension    FLOAT         NULLABLE    -- mean of 0.5*pose + 0.5*glove
+
+-- Suppression fields — NEW in v2.0
+avg_suppression_index FLOAT         NULLABLE    -- mean (glove - pose) over session
+suppression_events_count INTEGER    DEFAULT 0   -- count of suppression events logged
+
+-- Distortion fields (unchanged)
+primary_distortion    TEXT          NULLABLE
+distortion_severity   FLOAT         NULLABLE
+
+-- CfC fields (input vector now 4-element)
+cfc_input_vector      JSONB         NULLABLE
+                                    -- {distortion_severity, merged_tension,
+                                    --  session_gap_hours, suppression_index}
+cfc_output            FLOAT         NULLABLE    -- resilience_score this session
+delta_R               FLOAT         NULLABLE    -- dR/dt
+delta2_R              FLOAT         NULLABLE    -- d²R/dt²
+
+is_baseline_period    BOOLEAN       NOT NULL DEFAULT FALSE
+crisis_triggered      BOOLEAN       DEFAULT FALSE
+user_reflection       TEXT          NULLABLE
+session_metadata      JSONB         NULLABLE
+                                    -- { browser_ua, mediapipe_version,
+                                    --   whisper_model, glove_firmware_ver }
+created_at            TIMESTAMPTZ   DEFAULT now()
+
+INDEXES:
+  CREATE INDEX idx_sessions_user_id ON sessions(user_id);
+  CREATE INDEX idx_sessions_started_at ON sessions(started_at);
+  CREATE INDEX idx_sessions_user_time ON sessions(user_id, started_at DESC);
+
+------------------------------------------------------------
+TABLE: session_events
+------------------------------------------------------------
+id                UUID        PRIMARY KEY DEFAULT gen_random_uuid()
+session_id        UUID        NOT NULL REFERENCES sessions(id) ON DELETE CASCADE
+user_id           UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE
+timestamp         TIMESTAMPTZ NOT NULL DEFAULT now()
+event_type        TEXT        NOT NULL
+                              -- ENUM: 'utterance' | 'distortion' | 'crisis_flag'
+                              --       | 'tension_spike' | 'socratic_question'
+                              --       | 'suppression_event'     ← NEW in v2.0
+
+-- Utterance / Transcript fields
+transcript        TEXT        NULLABLE
+utterance_duration_ms INTEGER NULLABLE
+
+-- Distortion Classification fields (Agent A output)
+distortion_type   TEXT        NULLABLE
+severity          FLOAT       NULLABLE
+confidence        FLOAT       NULLABLE
+evidence_quote    TEXT        NULLABLE
+secondary_distortion TEXT     NULLABLE
+classification_status TEXT    NULLABLE
+                              -- ENUM: 'confirmed' | 'uncertain' | 'failed'
+
+-- Socratic Response (Agent B output)
+socratic_question TEXT        NULLABLE
+
+-- Pose tension (Channel A)
+tension_pose_at_event FLOAT   NULLABLE    -- tension_pose at time of this event
+
+-- Glove tension at event (Channel B) — NEW in v2.0
+glove_tension_at_event  FLOAT NULLABLE   -- composite_glove_tension at event
+hrv_tension_at_event    FLOAT NULLABLE
+clench_score_at_event   FLOAT NULLABLE
+fidget_score_at_event   FLOAT NULLABLE
+suppression_index_at_event FLOAT NULLABLE -- (glove - pose) at event time
+
+-- Safety Gate
+safety_gate_check TEXT        NULLABLE
+                              -- ENUM: 'passed' | 'lexical_flag'
+                              --       | 'trajectory_flag'
+                              --       | 'lexical_with_suppression'  ← NEW
+
+INDEXES:
+  CREATE INDEX idx_se_session_id ON session_events(session_id);
+  CREATE INDEX idx_se_user_id ON session_events(user_id);
+  CREATE INDEX idx_se_event_type ON session_events(event_type);
+  CREATE INDEX idx_se_distortion_type ON session_events(distortion_type);
+  CREATE INDEX idx_se_timestamp ON session_events(timestamp);
+
+------------------------------------------------------------
+TABLE: tension_ticks
+------------------------------------------------------------
+(Unchanged from v1.0 — stores pose tension Channel A)
+id, session_id, user_id, tick_at,
+tension_values FLOAT[]  -- last 5 pose tension values
+mean_tension FLOAT      -- mean of tension_values
+
+Note: Renamed from avg_tension_index → mean_tension for clarity.
+      This table stores POSE tension only.
+
+------------------------------------------------------------
+TABLE: glove_ticks   ← NEW in v2.0
+------------------------------------------------------------
+-- High-frequency physiological telemetry from CRN Glove.
+-- Parallel to tension_ticks (pose). Separate table for write efficiency.
+id                UUID        PRIMARY KEY DEFAULT gen_random_uuid()
+session_id        UUID        NOT NULL REFERENCES sessions(id) ON DELETE CASCADE
+user_id           UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE
+tick_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+
+-- Derived glove signals (raw CSV floats, no raw sensor stream stored)
+hrv_tension       FLOAT       NOT NULL    -- [0,1], inverted/normalized SDNN
+fidget_score      FLOAT       NOT NULL    -- [0,1], MPU6050 accel RMS
+clench_score      FLOAT       NOT NULL    -- [0,1], flex sensor mean
+composite_glove_tension FLOAT NOT NULL   -- 0.40*hrv + 0.35*clench + 0.25*fidget
+bpm               INTEGER     NULLABLE   -- beats per minute (raw, for clinical log)
+sdnn              FLOAT       NULLABLE   -- SDNN in ms (raw, for clinical log)
+
+-- Concurrent pose value for suppression computation
+tension_pose_concurrent FLOAT NULLABLE  -- tension_pose at same tick
+
+-- Suppression
+suppression_index_at_tick FLOAT NULLABLE -- composite_glove - tension_pose
+
+INDEXES:
+  CREATE INDEX idx_gt_session_id ON glove_ticks(session_id);
+  CREATE INDEX idx_gt_tick_at ON glove_ticks(tick_at);
+  CREATE INDEX idx_gt_user_id ON glove_ticks(user_id);
+
+------------------------------------------------------------
+TABLE: crisis_events
+------------------------------------------------------------
+id                UUID        PRIMARY KEY DEFAULT gen_random_uuid()
+user_id           UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE
+session_id        UUID        NOT NULL REFERENCES sessions(id) ON DELETE CASCADE
+triggered_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+trigger_type      TEXT        NOT NULL
+                              -- ENUM: 'lexical' | 'trajectory' | 'both'
+                              --       | 'lexical_with_suppression'  ← NEW
+trigger_detail    JSONB       NOT NULL
+                              -- For lexical: { matched_pattern, context_window }
+                              -- For trajectory: { d2R_value, threshold }
+                              -- For lexical_with_suppression: merged object:
+                              --   { matched_pattern, context_window,
+                              --     suppression_index, clench_score,
+                              --     hrv_tension, fidget_score }   ← NEW fields
+
+-- Suppression context at trigger — NEW in v2.0
+suppression_index_at_trigger FLOAT   NULLABLE
+suppression_active_at_trigger BOOLEAN DEFAULT FALSE
+
+-- Contact notification (unchanged)
+contact_name      TEXT        NULLABLE
+contact_phone     TEXT        NULLABLE
+twilio_sid        TEXT        NULLABLE
+twilio_status     TEXT        NULLABLE
+twilio_fired_at   TIMESTAMPTZ NULLABLE
+alert_message_text TEXT       NULLABLE
+
+-- Cancel window
+cancelled         BOOLEAN     DEFAULT FALSE
+cancelled_at      TIMESTAMPTZ NULLABLE
+cancel_reason     TEXT        NULLABLE
+false_alarm       BOOLEAN     DEFAULT FALSE
+
+-- Resolution
+resolved_at       TIMESTAMPTZ NULLABLE
+resolved_by       TEXT        NULLABLE
+
+-- Context snapshot
+last_3_delta2R    FLOAT[]     NULLABLE
+resilience_at_trigger FLOAT   NULLABLE
+sessions_trend_label TEXT     NULLABLE
+emergency_services_alerted BOOLEAN DEFAULT FALSE
+created_at        TIMESTAMPTZ DEFAULT now()
+
+INDEXES:
+  CREATE INDEX idx_ce_user_id ON crisis_events(user_id);
+  CREATE INDEX idx_ce_session_id ON crisis_events(session_id);
+  CREATE INDEX idx_ce_triggered_at ON crisis_events(triggered_at);
+
+------------------------------------------------------------
+TABLE: cfc_trajectory_log
+------------------------------------------------------------
+id                UUID        PRIMARY KEY DEFAULT gen_random_uuid()
+user_id           UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE
+session_id        UUID        NOT NULL REFERENCES sessions(id) ON DELETE CASCADE
+logged_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+session_number    INTEGER     NOT NULL
+resilience_score  FLOAT       NOT NULL
+delta_R           FLOAT       NULLABLE
+delta2_R          FLOAT       NULLABLE
+session_gap_hours FLOAT       NULLABLE
+is_baseline       BOOLEAN     NOT NULL DEFAULT FALSE
+input_vector      JSONB       NULLABLE
+                              -- {distortion_severity, merged_tension,
+                              --  session_gap_hours, suppression_index} ← v2.0
+suppression_index FLOAT       NULLABLE    -- denormalized for fast suppression queries ← NEW
+
+INDEXES:
+  CREATE INDEX idx_cfc_user_time ON cfc_trajectory_log(user_id, logged_at ASC);
+
+------------------------------------------------------------
+TABLE: clinical_reports
+------------------------------------------------------------
+(Unchanged from v1.0 — audit log of generated PDFs)
+id, clinician_id, patient_id, generated_at, report_from,
+report_to, session_count, pdf_storage_path, report_hash
+
+------------------------------------------------------------
+TABLE: pattern_summaries
+------------------------------------------------------------
+(Unchanged core structure, plus:)
+avg_suppression_index  FLOAT   NULLABLE    -- NEW: mean suppression over window
+suppression_event_count INTEGER DEFAULT 0  -- NEW: count in window
+
+
+══════════════════════════════════════════
+SECTION 2: FASTAPI ROUTE STRUCTURE (v2.0)
+══════════════════════════════════════════
+
+crn_backend/
+├── main.py
+├── config.py
+├── database.py
+│
+├── middleware/
+│   └── safety_gate.py         # 3-check safety gate (lexical + trajectory
+│                              # + physiological suppression co-occurrence)
+│
+├── routers/
+│   ├── auth.py
+│   ├── session.py             # POST /session/start (glove_connected param)
+│   │                          # POST /session/end
+│   ├── websocket.py           # WS /session/stream
+│   │                          # Handles: tension_pose, tension_glove,
+│   │                          #          audio_chunk messages
+│   │                          # Computes: merged_tension, suppression_index
+│   │                          # Fires: suppression_event to frontend
+│   ├── journal.py             # GET /journal/{user_id} (suppression_timeline)
+│   ├── clinician.py           # GET /clinician/patient/{id}/summary
+│   │                          # + suppression_summary in response
+│   ├── export.py              # GET /export/clinical (PDF with suppression)
+│   └── emergency.py           # POST /emergency/cancel
+│
+├── services/
+│   ├── tts_service.py
+│   ├── whisper_service.py
+│   ├── ollama_service.py      # Agent A prompt includes merged_tension,
+│   │                          # suppression_index in context
+│   ├── cfc_service.py         # 4-element input vector, tau suppression routing
+│   ├── safety_gate_service.py # check_lexical(), check_trajectory(),
+│   │                          # check_physiological_suppression() ← NEW
+│   │                          # execute_override() — suppression enrichment
+│   ├── twilio_service.py      # SMS includes suppression note when applicable
+│   ├── pdf_service.py         # Page 3 suppression events, Page 2 column
+│   ├── pattern_service.py     # suppression_index in rolling summary
+│   └── suppression_service.py # NEW: compute_suppression_index(),
+│                              #      detect_suppression_event(),
+│                              #      get_suppression_timeline()
+│
+├── models/
+│   ├── db_models.py           # All tables including glove_ticks
+│   └── pydantic_schemas.py    # All v2.0 schemas (see Section 3)
+│
+├── ml/
+│   ├── cfc_model.py           # 4-element input, tau suppression routing
+│   ├── cfc_train.py           # Synthetic data with suppression_index dim
+│   ├── tension_utils.py       # merged_tension(), suppression_index() helpers
+│   └── crisis_lexicon.py
+│
+└── utils/
+    ├── auth_utils.py
+    ├── derivative_utils.py
+    └── greeting_utils.py
+
+
+══════════════════════════════════════════
+SECTION 3: PYDANTIC SCHEMAS (v2.0)
+══════════════════════════════════════════
+
+--- Request Models ---
+
+class SessionStartRequest(BaseModel):
+    user_id: UUID
+    session_type: Literal["checkin", "extended"] = "checkin"
+    glove_connected: bool = False          # NEW
+
+class SessionEndRequest(BaseModel):       # Unchanged
+    session_id: UUID
+    reflection_text: Optional[str] = None
+
+class EmergencyCancelRequest(BaseModel):  # Unchanged
+    session_id: UUID
+    reason: Optional[str] = None
+
+--- WebSocket Message Models (Client → Server) ---
+
+class TensionPoseMessage(BaseModel):
+    type: Literal["tension_pose"]
+    values: List[float]           # 5 floats, each 0.0–1.0
+
+class TensionGloveMessage(BaseModel):     # NEW
+    type: Literal["tension_glove"]
+    hrv: float                    # 0.0–1.0, normalized HRV tension
+    fidget: float                 # 0.0–1.0, MPU6050 RMS
+    clench: float                 # 0.0–1.0, flex sensor mean
+    composite: float              # 0.0–1.0, weighted composite
+    bpm: int                      # beats per minute
+    sdnn: float                   # HRV SDNN in ms
+
+class AudioChunkMessage(BaseModel):       # Unchanged
+    type: Literal["audio_chunk"]
+    data: bytes
+
+--- WebSocket Message Models (Server → Client) ---
+
+class QuestionMessage(BaseModel):         # Unchanged
+    type: Literal["question"]
+    text: str
+    audio_b64: str
+
+class DistortionMessage(BaseModel):       # Unchanged
+    type: Literal["distortion"]
+    primary: str
+    severity: float
+
+class SuppressionEventMessage(BaseModel): # NEW
+    type: Literal["suppression_event"]
+    suppression_index: float
+    clench: float
+    hrv: float
+    fidget: float
+
+class CrisisOverrideMessage(BaseModel):   # EXTENDED
+    type: Literal["CRISIS_OVERRIDE"]
+    trigger: Literal["lexical", "trajectory", "both", "lexical_with_suppression"]
+    suppression_active: bool = False      # NEW
+    suppression_index: Optional[float] = None  # NEW
+
+class CfcUpdateMessage(BaseModel):        # EXTENDED
+    type: Literal["cfc_update"]
+    resilience_score: float
+    delta_R: Optional[float]
+    delta2_R: Optional[float]
+    suppression_index: Optional[float]    # NEW
+
+class TranscriptAckMessage(BaseModel):    # Unchanged
+    type: Literal["transcript_ack"]
+    transcript: str
+
+--- Agent A Output Schema (Unchanged) ---
+
+class AgentAOutput(BaseModel):
+    primary_distortion: Literal[
+        "all_or_nothing", "catastrophizing", "overgeneralization",
+        "mental_filter", "disqualifying_positive", "mind_reading",
+        "fortune_telling", "magnification_minimization",
+        "emotional_reasoning", "should_statements",
+        "labeling", "personalization"
+    ]
+    severity: float = Field(ge=0.0, le=1.0)
+    evidence_quote: str = Field(min_length=1, max_length=500)
+    confidence: float = Field(ge=0.0, le=1.0)
+    secondary_distortion: Optional[str] = None
+
+--- Suppression Models (NEW) ---
+
+class SuppressionEvent(BaseModel):
+    session_id: UUID
+    timestamp: datetime
+    suppression_index: float
+    clench_score: float
+    hrv_tension: float
+    fidget_score: float
+    concurrent_transcript: Optional[str] = None
+
+class SuppressionSummary(BaseModel):
+    avg_suppression_index: Optional[float]
+    suppression_event_count: int
+    sessions_with_suppression: int
+
+--- Response Models (Extended) ---
+
+class JournalSession(BaseModel):          # EXTENDED
+    session_id: UUID
+    started_at: datetime
+    ended_at: Optional[datetime]
+    primary_distortion: Optional[str]
+    distortion_severity: Optional[float]
+    resilience_score: Optional[float]
+    delta_R: Optional[float]
+    delta2_R: Optional[float]
+    is_baseline_period: bool
+    crisis_triggered: bool
+    user_reflection: Optional[str]
+    socratic_questions: List[str]
+    glove_connected: bool                 # NEW
+    avg_suppression_index: Optional[float]  # NEW
+    suppression_events_count: int = 0    # NEW
+    avg_bpm: Optional[float]             # NEW
+    avg_sdnn: Optional[float]            # NEW
+
+class JournalResponse(BaseModel):         # EXTENDED
+    sessions: List[JournalSession]
+    pattern_summary: PatternSummary
+    trajectory: List[CfcTrajectoryPoint]
+    suppression_timeline: List[dict]     # NEW: per-session suppression summary
+
+class CfcTrajectoryPoint(BaseModel):      # EXTENDED
+    session_id: UUID
+    logged_at: datetime
+    session_number: int
+    resilience_score: float
+    delta_R: Optional[float]
+    delta2_R: Optional[float]
+    is_baseline: bool
+    suppression_index: Optional[float]   # NEW
+
+class ClinicianPatientSummary(BaseModel): # EXTENDED
+    patient: UserPublic
+    latest_trend: str
+    top_distortions: List[Dict]
+    crisis_log: List[CrisisEventSummary]
+    last_n_sessions: List[JournalSession]
+    evidence_quotes: List[EvidenceQuote]
+    suppression_summary: SuppressionSummary  # NEW
+
+class EvidenceQuote(BaseModel):           # EXTENDED
+    session_id: UUID
+    timestamp: datetime
+    evidence_quote: str
+    distortion_type: str
+    severity: float
+    confidence: float
+    tension_pose_at_event: Optional[float]
+    suppression_index_at_event: Optional[float]  # NEW
+    clench_score_at_event: Optional[float]       # NEW
+    hrv_tension_at_event: Optional[float]        # NEW
+
+
+══════════════════════════════════════════
+SECTION 4: SAFETY GATE MIDDLEWARE SPEC (v2.0)
+══════════════════════════════════════════
+
+Location: middleware/safety_gate.py
+Must complete ALL checks within 200ms combined.
+
+class SafetyGateService:
+
+    TRAJECTORY_CRITICAL_THRESHOLD = -0.15
+    CANCEL_WINDOW_SECONDS = 3
+    # NEW suppression thresholds
+    SUPPRESSION_CLENCH_THRESHOLD = 0.70
+    SUPPRESSION_HRV_THRESHOLD    = 0.65
+    SUPPRESSION_FIDGET_LOW       = 0.25
+    SUPPRESSION_POSE_LOW         = 0.40
+    SUPPRESSION_INDEX_CRISIS     = 0.50   # co-occurrence threshold
+
+    async def check_lexical(self, current_transcript, context_window):
+        # Unchanged from v1.0 — negation-aware regex
+        pass
+
+    async def check_trajectory(self, user_id, current_delta2R):
+        # Unchanged from v1.0 — d²R/dt² threshold
+        pass
+
+    async def check_physiological_suppression(
+        self,
+        suppression_index: float,
+        clench_score: float,
+        hrv_tension: float,
+        fidget_score: float,
+        tension_pose: float,
+        lexical_triggered: bool
+    ) -> Tuple[bool, Optional[dict]]:
+        """
+        Returns (triggered: bool, detail: Optional[dict])
+
+        Check fires ONLY when lexical_triggered = True AND:
+          suppression_index > SUPPRESSION_INDEX_CRISIS
+
+        Does NOT independently fire CRISIS_OVERRIDE.
+        Enriches trigger_detail and Twilio SMS with suppression context.
+
+        Returns detail dict:
+          { suppression_index: float,
+            clench_score: float,
+            hrv_tension: float,
+            fidget_score: float }
+        """
+        if not lexical_triggered:
+            return False, None
+        if suppression_index > self.SUPPRESSION_INDEX_CRISIS:
+            return True, {
+                "suppression_index": suppression_index,
+                "clench_score": clench_score,
+                "hrv_tension": hrv_tension,
+                "fidget_score": fidget_score
+            }
+        return False, None
+
+    async def detect_suppression_event(
+        self, fidget, clench, hrv_tension, tension_pose
+    ) -> bool:
+        """
+        Logs suppression_event to session_events (not a crisis trigger).
+        Condition: fidget < 0.25 AND clench > 0.70 AND hrv_tension > 0.65
+                   AND tension_pose < 0.40
+        """
+        return (
+            fidget      < self.SUPPRESSION_FIDGET_LOW and
+            clench      > self.SUPPRESSION_CLENCH_THRESHOLD and
+            hrv_tension > self.SUPPRESSION_HRV_THRESHOLD and
+            tension_pose < self.SUPPRESSION_POSE_LOW
+        )
+
+    async def execute_override(
+        self, websocket, session_id, user_id,
+        trigger_type, trigger_detail,
+        suppression_active=False, suppression_detail=None
+    ):
+        """
+        Execution sequence (must complete in <2s):
+        1. Kill any pending Ollama subprocess
+        2. WebSocket.send_json(CrisisOverrideMessage with suppression fields)
+        3. Write crisis_events record (suppression_active, suppression fields)
+        4. 3-second cancel window
+        5. If not cancelled: twilio_service.send_crisis_sms()
+           (SMS includes suppression context if suppression_active=True)
+        6. Update crisis_events with twilio_sid
+        """
+        pass
+
+
+══════════════════════════════════════════
+SECTION 5: CfC SERVICE SPEC (v2.0)
+══════════════════════════════════════════
+
+Location: services/cfc_service.py
+
+class CfCService:
+
+    def __init__(self):
+        self.model = CfCModel(input_size=4, hidden_size=32, output_size=1)
+        # input_size=4: [distortion_severity, merged_tension,
+        #                session_gap_hours, suppression_index]
+        self.tau_scale_factor = settings.CFC_TAU_SCALE_FACTOR
+
+    def load_state(self, user_id: UUID, db) -> torch.Tensor:
+        # Load cfc_hidden_state_blob from users table
+        # If NULL: load population_prior.pt
+        pass
+
+    def compute_merged_tension(
+        self,
+        tension_pose: float,
+        composite_glove: float,
+        glove_connected: bool
+    ) -> float:
+        if not glove_connected:
+            return tension_pose
+        return 0.5 * tension_pose + 0.5 * composite_glove
+
+    def compute_suppression_aware_tau_modulator(
+        self,
+        merged_tension: float,
+        composite_glove: float,
+        suppression_index: float
+    ) -> float:
+        """
+        Suppression-aware tau routing:
+        If suppression_index > 0.4: use composite_glove_tension
+          (glove is the truthful channel when pose underrepresents)
+        Else: use merged_tension
+        """
+        if suppression_index > 0.4:
+            return composite_glove
+        return merged_tension
+
+    def infer(
+        self,
+        hidden_state: torch.Tensor,
+        distortion_severity: float,
+        merged_tension: float,
+        session_gap_hours: float,
+        suppression_index: float,
+        composite_glove: float
+    ) -> Tuple[float, torch.Tensor]:
+        """
+        Runs CfC forward pass with 4-element input vector.
+        Applies suppression-aware tau modulation.
+        Returns (resilience_score, new_hidden_state).
+        """
+        tau_modulator = self.compute_suppression_aware_tau_modulator(
+            merged_tension, composite_glove, suppression_index
+        )
+        input_vec = torch.tensor([
+            distortion_severity,
+            merged_tension,
+            session_gap_hours,
+            suppression_index
+        ], dtype=torch.float32)
+        output, new_hidden = self.model(
+            input_vec, hidden_state,
+            tau_modulator=tau_modulator,
+            tau_scale=self.tau_scale_factor
+        )
+        return float(output.item()), new_hidden
+
+    def compute_derivatives(
+        self, R_new, R_prev, dR_prev, session_gap_hours
+    ) -> Tuple[float, float]:
+        if session_gap_hours <= 0:
+            return 0.0, 0.0
+        dR  = (R_new - R_prev) / session_gap_hours
+        d2R = (dR - dR_prev)   / session_gap_hours
+        return dR, d2R
+
+    def save_state(self, user_id: UUID, hidden_state: torch.Tensor, db):
+        # torch.save → BYTEA in users.cfc_hidden_state_blob
+        pass
+
+
+══════════════════════════════════════════
+SECTION 6: WEBSOCKET HANDLER SPEC (v2.0)
+══════════════════════════════════════════
+
+Location: routers/websocket.py
+
+@router.websocket("/session/stream")
+async def session_stream(websocket: WebSocket, ...):
+    await websocket.accept()
+
+    # Session state
+    hidden_state = await cfc_service.load_state(session.user_id, db)
+    prev_R, prev_dR = None, 0.0
+    tension_pose_buffer = []
+    glove_tension_buffer = []    # NEW
+    agent_a_history = deque(maxlen=3)
+    current_tension_pose = 0.5
+    current_glove = GloveTick()  # NEW: holds latest hrv/fidget/clench/composite
+    glove_connected = session.glove_connected
+
+    while True:
+        message = await websocket.receive_json()
+
+        # ── POSE TENSION ──────────────────────────────────
+        if message["type"] == "tension_pose":
+            values = message["values"]
+            tension_pose_buffer.extend(values)
+            current_tension_pose = float(np.mean(values))
+            await store_tension_ticks(session.id, values, db)
+
+        # ── GLOVE TENSION (NEW) ──────────────────────────
+        elif message["type"] == "tension_glove":
+            current_glove = GloveTick(
+                hrv       = message["hrv"],
+                fidget    = message["fidget"],
+                clench    = message["clench"],
+                composite = message["composite"],
+                bpm       = message["bpm"],
+                sdnn      = message["sdnn"]
+            )
+            suppression_index = current_glove.composite - current_tension_pose
+            merged_tension = cfc_service.compute_merged_tension(
+                current_tension_pose, current_glove.composite, glove_connected
+            )
+
+            # Store glove tick
+            await store_glove_tick(
+                session.id, session.user_id,
+                current_glove, current_tension_pose,
+                suppression_index, db
+            )
+
+            # Detect suppression event (not a crisis trigger)
+            is_suppression = await safety_gate.detect_suppression_event(
+                current_glove.fidget, current_glove.clench,
+                current_glove.hrv, current_tension_pose
+            )
+            if is_suppression:
+                await log_session_event(
+                    session.id, "suppression_event",
+                    suppression_index_at_event=suppression_index,
+                    clench_score_at_event=current_glove.clench,
+                    hrv_tension_at_event=current_glove.hrv,
+                    fidget_score_at_event=current_glove.fidget,
+                    tension_pose_at_event=current_tension_pose,
+                    db=db
+                )
+                await websocket.send_json(SuppressionEventMessage(
+                    suppression_index=suppression_index,
+                    clench=current_glove.clench,
+                    hrv=current_glove.hrv,
+                    fidget=current_glove.fidget
+                ).dict())
+
+        # ── AUDIO / INFERENCE ────────────────────────────
+        elif message["type"] == "audio_chunk":
+            transcript = await whisper_service.transcribe(message["data"])
+            await websocket.send_json(TranscriptAckMessage(
+                transcript=transcript).dict())
+
+            # Compute merged tension and suppression for this tick
+            merged_tension = cfc_service.compute_merged_tension(
+                current_tension_pose, current_glove.composite, glove_connected
+            )
+            suppression_index = (
+                current_glove.composite - current_tension_pose
+                if glove_connected else 0.0
+            )
+
+            # a. Safety gate (all 3 checks)
+            lexical_triggered, lex_pattern = \
+                await safety_gate.check_lexical(transcript, context_window)
+
+            traj_triggered, traj_detail = \
+                await safety_gate.check_trajectory(session.user_id, prev_dR)
+
+            suppression_enriched, supp_detail = \
+                await safety_gate.check_physiological_suppression(
+                    suppression_index,
+                    current_glove.clench, current_glove.hrv,
+                    current_glove.fidget, current_tension_pose,
+                    lexical_triggered
+                )
+
+            if lexical_triggered or traj_triggered:
+                trigger_type = "lexical_with_suppression" \
+                    if suppression_enriched else \
+                    ("both" if lexical_triggered and traj_triggered else
+                     "lexical" if lexical_triggered else "trajectory")
+                merged_detail = {
+                    **({"matched_pattern": lex_pattern,
+                        "context_window": list(context_window)}
+                       if lexical_triggered else {}),
+                    **(traj_detail or {}),
+                    **(supp_detail or {})
+                }
+                await safety_gate.execute_override(
+                    websocket, session.id, session.user_id,
+                    trigger_type, merged_detail,
+                    suppression_active=suppression_enriched,
+                    suppression_detail=supp_detail
+                )
+                break
+
+            # b. Agent A — with merged_tension + suppression_index in prompt
+            agent_a_result = await ollama_service.run_agent_a(
+                transcript,
+                merged_tension=merged_tension,
+                suppression_index=suppression_index
+            )
+            if not agent_a_result:
+                continue
+
+            # c. Commit Agent A to DB before Agent B
+            await log_session_event(
+                session.id, "distortion",
+                transcript=transcript,
+                distortion_type=agent_a_result.primary_distortion,
+                severity=agent_a_result.severity,
+                confidence=agent_a_result.confidence,
+                evidence_quote=agent_a_result.evidence_quote,
+                tension_pose_at_event=current_tension_pose,
+                glove_tension_at_event=current_glove.composite,
+                suppression_index_at_event=suppression_index,
+                hrv_tension_at_event=current_glove.hrv,
+                clench_score_at_event=current_glove.clench,
+                fidget_score_at_event=current_glove.fidget,
+                classification_status=(
+                    "uncertain" if agent_a_result.confidence < 0.6
+                    else "confirmed"),
+                db=db
+            )
+            agent_a_history.append(agent_a_result)
+
+            # d. CfC update (4-element input vector)
+            session_gap_hours = compute_session_gap(session)
+            R_new, new_hidden = cfc_service.infer(
+                hidden_state,
+                distortion_severity=agent_a_result.severity,
+                merged_tension=merged_tension,
+                session_gap_hours=session_gap_hours,
+                suppression_index=suppression_index,
+                composite_glove=current_glove.composite
+            )
+            dR, d2R = cfc_service.compute_derivatives(
+                R_new, prev_R, prev_dR, session_gap_hours)
+            hidden_state = new_hidden
+            prev_R, prev_dR = R_new, dR
+            await websocket.send_json(CfcUpdateMessage(
+                resilience_score=R_new,
+                delta_R=dR,
+                delta2_R=d2R,
+                suppression_index=suppression_index
+            ).dict())
+
+            # e. Agent B (if confidence >= 0.6)
+            if agent_a_result.confidence >= 0.6:
+                question = await ollama_service.run_agent_b(
+                    agent_a_result, list(agent_a_history))
+                if question:
+                    audio_b64 = await tts_service.synthesize(question)
+                    await websocket.send_json(QuestionMessage(
+                        text=question, audio_b64=audio_b64).dict())
+                    await log_session_event(
+                        session.id, "socratic_question",
+                        socratic_question=question, db=db)
+
+        elif message["type"] == "disconnect":
+            break
+
+    # Session end
+    await cfc_service.save_state(session.user_id, hidden_state, db)
+    await finalize_session(
+        session.id,
+        mean(tension_pose_buffer),
+        mean([t.composite for t in glove_tension_buffer]),
+        agent_a_history, R_new, dR, d2R, db
+    )
+
+
+══════════════════════════════════════════
+SECTION 7: PDF EXPORT SPEC (v2.0)
+══════════════════════════════════════════
+
+async def generate_clinical_pdf(
+    patient_id, from_date, to_date, clinician_id, db
+) -> bytes:
+
+    sessions = await get_sessions_in_range(patient_id, from_date, to_date)
+    events = await get_session_events_for_sessions([s.id for s in sessions])
+    trajectory = await get_cfc_trajectory(patient_id, from_date, to_date)
+    crisis_log = await get_crisis_events(patient_id, from_date, to_date)
+    suppression_events = await get_suppression_events(
+        patient_id, from_date, to_date)      # NEW
+
+    # Page 1: Executive Summary
+    #   Patient name, report period, session count
+    #   Trend label (from mean d²R/dt²)
+    #   Top 3 distortion types
+    #   Crisis flags (lexical vs trajectory vs lexical_with_suppression)
+    #   Engagement rate
+    #   Baseline period disclosure
+    #   [NEW] Glove enrollment status: enrolled / partial / not enrolled
+    #   [NEW] Avg suppression index over period
+    #   [NEW] Suppression event count
+    #   [NEW] Sessions with suppression events count
+
+    # Page 2: Session Heatmap
+    #   Rows = sessions, Columns = 12 distortion types + suppression_index
+    #   [NEW] Suppression index column: color gradient white → orange
+
+    # Page 3: Evidence Quotes + Suppression Events
+    #   Top 5 highest-severity confirmed distortion events (unchanged)
+    #   [NEW] Suppression events section:
+    #     Per event: session date, suppression_index, clench/hrv breakdown,
+    #     concurrent transcript segment (if utterance was in progress)
+    #   Footer: "Suppression events are cross-modal physiological
+    #            observations, not clinical diagnostic signals.
+    #            AI-assisted classification, not clinical diagnosis."
+
+    # Page 4: Trajectory Graph
+    #   Line chart: resilience_score over time (unchanged)
+    #   [NEW OPTIONAL] Orange markers at suppression event timestamps
+
+    await log_clinical_report(clinician_id, patient_id,
+                               from_date, to_date, len(sessions))
+    return pdf_bytes
+
+
+══════════════════════════════════════════
+SECTION 8: CONFIG / ENVIRONMENT VARIABLES (v2.0)
+══════════════════════════════════════════
+
+class Settings(BaseSettings):
+    # Database
+    DATABASE_URL: str
+    SUPABASE_URL: str
+    SUPABASE_KEY: str
+
+    # AI Services
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "llama3:8b"
+    WHISPER_MODEL_SIZE: str = "tiny"
+
+    # TTS
+    TTS_ENGINE: str = "elevenlabs"
+    ELEVENLABS_API_KEY: Optional[str]
+    ELEVENLABS_VOICE_ID: str = "21m00Tcm4TlvDq8ikWAM"
+    COQUI_MODEL_PATH: Optional[str]
+
+    # Twilio
+    TWILIO_ACCOUNT_SID: str
+    TWILIO_AUTH_TOKEN: str
+    TWILIO_FROM_NUMBER: str
+
+    # Safety Gate Thresholds (v1.0 unchanged)
+    TRAJECTORY_CRITICAL_THRESHOLD: float = -0.15
+    CRISIS_CANCEL_WINDOW_SECONDS: int = 3
+    CONFIDENCE_UNCERTAIN_THRESHOLD: float = 0.6
+
+    # Suppression Thresholds — NEW
+    GLOVE_SUPPRESSION_CLENCH_THRESHOLD: float = 0.70
+    GLOVE_SUPPRESSION_HRV_THRESHOLD: float    = 0.65
+    GLOVE_SUPPRESSION_FIDGET_LOW: float       = 0.25
+    GLOVE_SUPPRESSION_POSE_LOW: float         = 0.40
+    GLOVE_SUPPRESSION_INDEX_CRISIS: float     = 0.50
+    GLOVE_SERIAL_TIMEOUT_SECONDS: int         = 3
+    GLOVE_SERIAL_BAUD_RATE: int               = 9600   # documented, browser-side
+
+    # CfC Model
+    CFC_HIDDEN_DIM: int = 32
+    CFC_INPUT_SIZE: int = 4                            # UPDATED from 3
+    CFC_POPULATION_PRIOR_PATH: str = "ml/population_prior.pt"
+    CFC_BASELINE_SESSION_COUNT: int = 5
+    CFC_TAU_SCALE_FACTOR: float = 0.5
+    CFC_SUPPRESSION_TAU_THRESHOLD: float = 0.4        # NEW: suppression routing
+
+    # Performance Targets
+    SAFETY_GATE_MAX_MS: int = 200
+    CRISIS_OVERRIDE_MAX_MS: int = 2000
+    AGENT_FULL_PIPELINE_MAX_S: int = 8
+    WHISPER_MAX_LATENCY_S: int = 3
+    SUPPRESSION_COMPUTE_MAX_MS: int = 5               # NEW
+
+    class Config:
+        env_file = ".env"
+
+
+══════════════════════════════════════════
+SECTION 9: SUPABASE ROW LEVEL SECURITY (v2.0)
+══════════════════════════════════════════
+
+-- All v1.0 RLS policies unchanged.
+-- glove_ticks follows same pattern as tension_ticks:
+
+ALTER TABLE glove_ticks ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "patient_own_glove_ticks" ON glove_ticks
+  FOR SELECT USING (user_id = auth.uid()::uuid);
+CREATE POLICY "clinician_consented_glove_ticks" ON glove_ticks
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM clinician_patient_links cpl
+      JOIN users u ON u.id = glove_ticks.user_id
+      WHERE cpl.clinician_id = auth.uid()::uuid
+        AND cpl.patient_id = glove_ticks.user_id
+        AND cpl.active = TRUE
+        AND u.consent_clinician_access = TRUE
+    )
+  );
+
+
+══════════════════════════════════════════
+END OF BACKEND SCHEMA v2.0
+══════════════════════════════════════════

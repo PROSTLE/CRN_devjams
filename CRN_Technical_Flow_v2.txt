@@ -1,0 +1,634 @@
+COGNITIVE RESILIENCE NEXUS (CRN)
+TECHNICAL FLOW DOCUMENT
+Version 2.0 (Glove-Integrated)
+============================================================
+Classification: Internal — IDP Project
+Purpose: End-to-end technical data flow, component interactions,
+         and decision logic across the full system.
+============================================================
+
+CHANGES FROM v1.0:
+  CRN Glove (Arduino + MAX30102 + MPU6050 + 4x flex sensors) added as
+  physiological tension Channel B alongside pose Channel A. All steps
+  updated to reflect dual-channel tension merge, suppression index
+  computation, and 4-element CfC input vector. Safety gate extended
+  with Check C (physiological suppression co-occurrence).
+
+
+════════════════════════════════════════════
+SECTION 1: SYSTEM OVERVIEW
+════════════════════════════════════════════
+
+CRN is a local-first, multimodal, clinical decision-support system.
+NOT a wellness chatbot. Function: observe, classify, model, report.
+
+Three user roles:
+  - Patient: Daily check-in, journal, wears CRN Glove during session
+  - Clinician: Dashboard, PDF export, session evidence + suppression data
+  - Emergency Contact: SMS alert recipient only (no platform access)
+
+Core Technical Claims (v2.0 — 4):
+
+  1. Derivative-triggered crisis escalation via CfC hidden state
+     (d²R/dt² threshold, not absolute score threshold)
+
+  2. Merged pose+physiology tension as CfC ODE time-constant modulator
+     (merged_tension = 0.5*pose + 0.5*glove modulates tau;
+      glove channel preferred when suppression index > 0.4)
+
+  3. Epistemically isolated multi-agent CBT pipeline
+     (Agent A commits to DB before Agent B receives any input)
+
+  4. Multimodal suppression detection via cross-modal tension dissociation
+     (suppression_index = composite_glove_tension - tension_pose;
+      three-way physiological pattern detection beneath postural calm)
+
+
+════════════════════════════════════════════
+SECTION 2: TECHNOLOGY STACK
+════════════════════════════════════════════
+
+Layer                  | Technology
+-----------------------|--------------------------------------------------
+Frontend               | React 18 (Vite) + Tailwind CSS
+Backend                | Python FastAPI (async) + uvicorn
+WebSocket              | FastAPI native WebSocket
+Glove Interface        | Web Serial API (Chrome 89+, browser worker thread)
+Glove Hardware         | Arduino Nano/Uno (USB, 9600 baud)
+                       | MAX30102 breakout (PPG / HRV)
+                       | MPU6050 breakout (IMU / fidget)
+                       | 4x 2.2" flex sensors (finger clench)
+Pose Estimation        | MediaPipe Pose (WASM, browser worker thread)
+Speech-to-Text         | OpenAI Whisper tiny/base (local Python subprocess)
+LLM Inference          | Ollama + Llama-3-8B (local, CPU or GPU)
+Temporal Model         | ncps CfC network (PyTorch, 32-unit, 4-element input)
+TTS (Demo)             | ElevenLabs API
+TTS (Production)       | Coqui TTS (fully local)
+Database (Dev)         | SQLite + aiosqlite (async)
+Database (Prod)        | Supabase PostgreSQL + Row Level Security
+Auth                   | Supabase Auth (JWT, roles: patient / clinician)
+Emergency Alert        | Twilio SMS API
+PDF Export             | ReportLab (Python)
+
+Privacy: All AI inference is local. Raw audio, raw video, and raw glove
+serial stream are NEVER stored. Only derived features stored. Only the
+Twilio SMS payload leaves the device (crisis events only).
+Web Serial API: Chrome 89+ only. Requires localhost or HTTPS origin.
+
+
+════════════════════════════════════════════
+SECTION 3: DATABASE SCHEMA OVERVIEW
+════════════════════════════════════════════
+
+TABLE: users
+  Core: id, supabase_auth_id, name, email, role
+  CfC: cfc_hidden_state_blob (BYTEA, 4-element input model),
+       cfc_session_count, population_prior_applied
+  Safety: emergency_contact_*, consent_clinician_access
+  [NEW] glove_enrolled (BOOLEAN, TRUE after first gloved session)
+
+TABLE: clinician_patient_links
+  (Unchanged) clinician_id, patient_id, active
+
+TABLE: sessions
+  Pose: avg_tension_pose (renamed from avg_tension_index)
+  [NEW] Glove: glove_connected, avg_glove_tension, avg_hrv_tension,
+               avg_clench_score, avg_fidget_score, avg_bpm, avg_sdnn
+  [NEW] Merged: avg_merged_tension
+  [NEW] Suppression: avg_suppression_index, suppression_events_count
+  CfC: cfc_input_vector (now 4-element JSONB), cfc_output,
+       delta_R, delta2_R
+  Other: primary_distortion, distortion_severity, is_baseline_period,
+         crisis_triggered, user_reflection, session_metadata
+
+TABLE: session_events
+  Core: event_type (+ 'suppression_event' NEW), transcript
+  Distortion: distortion_type, severity, confidence, evidence_quote,
+              classification_status, socratic_question
+  Pose: tension_pose_at_event
+  [NEW] Glove: glove_tension_at_event, hrv_tension_at_event,
+               clench_score_at_event, fidget_score_at_event
+  [NEW] Suppression: suppression_index_at_event
+  Safety: safety_gate_check (+ 'lexical_with_suppression' NEW)
+
+TABLE: tension_ticks
+  (Unchanged, pose Channel A only)
+  tick_at, tension_values FLOAT[], mean_tension
+
+TABLE: glove_ticks [NEW]
+  High-frequency physiological telemetry (200ms → batched 1000ms).
+  hrv_tension, fidget_score, clench_score, composite_glove_tension,
+  bpm, sdnn, tension_pose_concurrent, suppression_index_at_tick
+
+TABLE: crisis_events
+  trigger_type: + 'lexical_with_suppression' NEW
+  trigger_detail: + suppression context merged in when applicable
+  [NEW] suppression_index_at_trigger, suppression_active_at_trigger
+
+TABLE: cfc_trajectory_log
+  Per-session: resilience_score, delta_R, delta2_R, session_gap_hours,
+  input_vector (4-element JSONB), is_baseline
+  [NEW] suppression_index (denormalized for fast queries)
+
+TABLE: clinical_reports
+  (Unchanged) audit log of PDF exports
+
+TABLE: pattern_summaries
+  [NEW] avg_suppression_index, suppression_event_count
+
+
+════════════════════════════════════════════
+SECTION 4: SESSION DATA FLOW (PER TICK)
+════════════════════════════════════════════
+
+Core runtime loop. Three parallel streams feed each 5-second
+inference tick during an active session.
+
+────────────────────────────────────────────
+STEP 1 — AUTHENTICATION & SESSION INIT
+────────────────────────────────────────────
+
+1.1  User authenticates via Supabase Auth (JWT).
+1.2  User opens session start screen. Sees "Connect Glove" button.
+1.3  User clicks button → Chrome navigator.serial.requestPort().
+     Port opened at 9600 baud → ReadableStream → TextDecoderStream.
+     Fallback: if Web Serial unavailable or permission denied →
+     glove_connected = FALSE → session continues pose-only.
+1.4  POST /session/start called {user_id, session_type, glove_connected}.
+1.5  FastAPI creates sessions record (started_at = now(),
+     glove_connected = glove_connected).
+1.6  FastAPI loads cfc_hidden_state_blob (4-element model).
+     If NULL: load population_prior.pt (trained on 4-element input).
+1.7  FastAPI generates context-aware TTS greeting.
+1.8  TTS audio streamed as base64 chunks over WebSocket.
+1.9  React mounts:
+     - Hidden canvas (1x1px) for MediaPipe WASM
+     - AudioContext nodes for mic + TTS RMS
+     - Web Serial reader worker thread (if glove connected)
+     - 30-second flex sensor calibration phase (silent to user):
+       Arduino sends CALIBRATE line → browser confirms baseline ADC.
+
+────────────────────────────────────────────
+STEP 2 — OBSERVATION LOOP (Three Parallel Streams)
+────────────────────────────────────────────
+
+STREAM A — POSE (Channel A, MediaPipe WASM):
+  Webcam → MediaPipe Pose WASM (hidden canvas, browser worker, ~30 FPS)
+  → 33 landmarks extracted per frame
+
+  tension_pose = clamp(
+      0.40 × shoulder_elevation_score    [landmarks 11, 12]
+    + 0.35 × forward_head_posture_score  [landmarks 7/8 vs 11/12]
+    + 0.25 × wrist_velocity_score        [landmarks 15, 16]
+    , 0.0, 1.0)
+
+  Rolling 60-frame min-max normalization per component.
+  Last 5 tension_pose values batched.
+  WebSocket: { type: "tension_pose", values: [f,f,f,f,f] }  every 1000ms
+
+  FastAPI receives:
+  → Stores to tension_ticks table (mean_tension computed)
+  → Updates current_tension_pose for this tick
+
+STREAM B — GLOVE (Channel B, Web Serial):
+  Arduino USB → TextDecoderStream (browser worker)
+  CSV line every 200ms: HRV,Fidget,Clench,Composite,BPM,SDNN
+  Browser validates ranges, applies spike rejection.
+  Last 5 Composite values averaged into composite_glove_tension.
+  WebSocket: { type: "tension_glove", hrv, fidget, clench,
+               composite, bpm, sdnn }  every 1000ms
+
+  FastAPI receives:
+  → Computes suppression_index = composite - current_tension_pose
+  → Stores to glove_ticks table
+  → Detects suppression event (4-condition check):
+      if fidget < 0.25 AND clench > 0.70 AND hrv > 0.65
+         AND tension_pose < 0.40:
+        → log session_event: event_type='suppression_event'
+        → WebSocket push to frontend: suppression_event message
+
+  merged_tension = 0.5 × tension_pose + 0.5 × composite_glove_tension
+  (If glove_connected = FALSE: merged_tension = tension_pose)
+
+STREAM C — AUDIO (Whisper STT):
+  MediaRecorder API → 5-second binary chunks
+  WebSocket: { type: "audio_chunk", data: binary }
+
+  FastAPI receives:
+  → Spawns Whisper subprocess (tiny/base, local, <3s latency)
+  → Returns transcript string
+  → Sends { type: "transcript_ack", transcript } to client
+
+AMBIENT GLOW (unchanged):
+  CSS --glow-radius scales with AudioContext RMS
+  AI speaking   → glow color #4A90D9 (therapist-blue)
+  User speaking → glow color #F5A623 (user-amber)
+
+────────────────────────────────────────────
+STEP 3 — SAFETY GATE (Runs BEFORE any LLM)
+────────────────────────────────────────────
+
+FastAPI middleware. Three checks run concurrently. Must complete
+ALL three in <200ms total. LLM is NOT in this loop.
+
+CHECK A — LEXICAL CRISIS DETECTION (unchanged from v1.0):
+  Negation-aware regex against curated crisis lexicon.
+  Evaluates last 3 transcript segments as context window.
+  "I don't want to hurt myself" → NO trigger
+  "I want to hurt myself"       → TRIGGER
+
+CHECK B — TRAJECTORY CRISIS DETECTION (unchanged from v1.0):
+  Condition: d²R/dt² < -0.15 / hour²
+  Catches accelerating deterioration before absolute threshold.
+
+CHECK C — PHYSIOLOGICAL SUPPRESSION CO-OCCURRENCE (NEW):
+  Fires ONLY when Check A (lexical) has already triggered.
+  Condition: suppression_index > 0.50
+  Effect: Enriches crisis_events.trigger_detail with:
+    { suppression_index, clench_score, hrv_tension, fidget_score }
+  Does NOT independently trigger CRISIS_OVERRIDE.
+  Twilio SMS includes suppression context note when Check C fires.
+  trigger_type = 'lexical_with_suppression' in crisis_events.
+
+If ANY of Check A or Check B triggers → CRISIS_OVERRIDE PROTOCOL:
+  1. Kill any pending Ollama subprocess immediately
+  2. WebSocket push:
+     { type: "CRISIS_OVERRIDE",
+       trigger: "lexical|trajectory|both|lexical_with_suppression",
+       suppression_active: bool,
+       suppression_index: float|null }
+  3. React forces route → /emergency
+  4. EmergencyMode.tsx renders:
+       3-second countdown + "I'm okay" cancel button
+       Emergency helpline links (tel: format)
+  5. If NOT cancelled in 3 seconds:
+       FastAPI fires async POST to Twilio SMS API
+       SMS to emergency_contact_phone:
+         "[Name]'s CRN app has flagged a potential distress event.
+          Distress trend over last [N] sessions: [direction].
+          [If suppression_active:] Physiological suppression indicators
+          were also active during this alert.
+          Please reach out to them. This is an automated alert."
+  6. crisis_events record created with all fields including suppression
+  7. System does NOT re-enter normal mode after CRISIS_OVERRIDE
+
+End-to-end from trigger detection to UI change: < 2 seconds.
+Twilio SMS delivered: < 30 seconds after trigger confirmation.
+
+────────────────────────────────────────────
+STEP 4 — MULTI-AGENT INFERENCE PIPELINE
+────────────────────────────────────────────
+
+Only reached if ALL safety checks clear.
+
+AGENT A (Cognitive Distortion Classifier):
+  Input: transcript_segment + merged_tension + suppression_index
+  Model: Llama-3-8B via Ollama (separate /api/generate call)
+  Strategy: Few-shot, 10 examples covering all 12 CBT distortion types
+
+  Prompt context (updated from v1.0):
+  "User stated: '[transcript]'.
+   Physical tension (merged pose + physiology): [merged_tension].
+   Physiological suppression index: [suppression_index].
+   (A high suppression index suggests the user may be withholding
+   emotional expression despite internal stress.)
+   Classify the cognitive distortion present."
+
+  Output: strict JSON (validated before Agent B receives anything)
+  {
+    "primary_distortion": "catastrophizing",
+    "severity": 0.78,
+    "evidence_quote": "<verbatim substring from transcript>",
+    "confidence": 0.84,
+    "secondary_distortion": "overgeneralization" | null
+  }
+
+  Validation: JSON parse + range check on severity/confidence.
+  If confidence < 0.6: tagged "uncertain", excluded from trend.
+  Agent A output committed to DB BEFORE Agent B is called.
+
+AGENT B (Socratic Generator):
+  Input: Agent A committed JSON + last 3 Agent A outputs (session history)
+  Model: Llama-3-8B via Ollama (SEPARATE /api/generate call, NEW context)
+  ZERO shared context with Agent A.
+  Constraint: Single question, ≤30 words, no advice, no statements.
+  Output: Single question string (validated: "?", word count).
+
+EPISTEMIC ISOLATION:
+  Agent A and Agent B are two independent Ollama /api/generate calls.
+  B receives ONLY A's committed JSON output — not A's reasoning chain.
+  This is enforced by strict await chain + separate POST calls.
+  Not just a design principle — an implementation constraint.
+
+────────────────────────────────────────────
+STEP 5 — CfC TEMPORAL MODEL UPDATE
+────────────────────────────────────────────
+
+Input vector (extended from v1.0 — now 4 elements):
+  [distortion_severity, merged_tension,
+   session_gap_hours, suppression_index]
+
+Suppression-aware tau routing:
+  IF suppression_index > 0.4:
+    tau_modulator = composite_glove_tension
+    (glove is the truthful channel; pose underrepresents stress)
+  ELSE:
+    tau_modulator = merged_tension
+
+  High tau_modulator → small tau → fast hidden state evolution
+  → model more sensitive to cognitive changes during stressed sessions.
+
+CfC forward pass (ncps, PyTorch, CPU, <500ms):
+  hidden_state updated → resilience_score output [0.0–1.0]
+
+Post-processing:
+  dR/dt   = (R_current - R_prev) / session_gap_hours
+  d²R/dt² = (dR_current - dR_prev) / session_gap_hours
+
+Both derivatives stored in sessions table (delta_R, delta2_R)
+and cfc_trajectory_log.
+
+Persistence:
+  Updated hidden state serialized (torch.save) → users.cfc_hidden_state_blob.
+  Loaded at session start. Saved at session end.
+
+────────────────────────────────────────────
+STEP 6 — STATE PERSISTENCE
+────────────────────────────────────────────
+
+Per tick, committed to DB:
+  session_events record:
+    timestamp, transcript, distortion_type, severity, confidence,
+    evidence_quote, classification_status, socratic_question,
+    tension_pose_at_event, glove_tension_at_event,
+    suppression_index_at_event, hrv_tension_at_event,
+    clench_score_at_event, fidget_score_at_event,
+    safety_gate_check
+
+  glove_ticks record (per 1000ms batch):
+    hrv_tension, fidget_score, clench_score, composite_glove_tension,
+    bpm, sdnn, tension_pose_concurrent, suppression_index_at_tick
+
+  tension_ticks record (pose Channel A, per 1000ms):
+    tension_values[5], mean_tension
+
+────────────────────────────────────────────
+STEP 7 — RESPONSE TO FRONTEND
+────────────────────────────────────────────
+
+Agent B question sent:
+  { type: "question", text: string, audio_b64: string }
+  TTS renders, streams base64 audio chunks.
+  Glow shifts to therapist-blue (#4A90D9).
+
+CfC update sent:
+  { type: "cfc_update", resilience_score, delta_R, delta2_R,
+    suppression_index }
+  resilience_score NOT shown to user in real-time.
+  suppression_index NOT shown in real-time.
+  Both visible in journal after session ends.
+
+Distortion summary:
+  { type: "distortion", primary: string, severity: float }
+
+Suppression event (if detected this tick):
+  { type: "suppression_event", suppression_index, clench, hrv, fidget }
+  Frontend: subtle indicator only, NOT alarming. No score displayed.
+
+────────────────────────────────────────────
+STEP 8 — SESSION END
+────────────────────────────────────────────
+
+POST /session/end called {session_id, reflection_text}
+  sessions.ended_at = now()
+  sessions.duration_seconds computed
+  sessions.avg_tension_pose = mean(tension_pose_buffer)
+  [NEW] sessions.avg_glove_tension = mean(glove composite buffer)
+  [NEW] sessions.avg_merged_tension = 0.5*(avg_pose + avg_glove)
+  [NEW] sessions.avg_suppression_index = mean(suppression_buffer)
+  [NEW] sessions.suppression_events_count = count from session_events
+  [NEW] sessions.avg_bpm, avg_sdnn from glove_ticks
+  sessions.primary_distortion, distortion_severity aggregated
+  sessions.cfc_output, delta_R, delta2_R from final tick
+  sessions.user_reflection saved
+  users.cfc_hidden_state_blob updated (4-element model)
+  users.cfc_session_count incremented
+  users.last_session_at = now()
+  [NEW] users.glove_enrolled = TRUE if glove_connected this session
+  Pattern summary recomputed (14-day rolling window)
+  cfc_trajectory_log entry written (incl. suppression_index) ← NEW
+
+Response:
+  { session_summary: { distortions, tension_avg, resilience_score,
+                       suppression_events_count, avg_bpm },
+    next_session_reminder: string }
+
+
+════════════════════════════════════════════
+SECTION 5: CLINICIAN FLOW
+════════════════════════════════════════════
+
+AUTHENTICATION: (Unchanged from v1.0)
+  Clinician logs in (role = 'clinician'). Sees only consented patients.
+
+CLINICAL DASHBOARD (GET /clinician/patient/{user_id}/summary):
+  Returns: latest_trend, top_distortions, crisis_log,
+           last_N_sessions, evidence_quotes
+  [NEW] suppression_summary: { avg_index, event_count,
+           sessions_with_suppression }
+
+PDF EXPORT (GET /export/clinical?user_id=&from=&to=):
+
+  Page 1 — Executive Summary:
+    Patient name, period, session count, trend label
+    Top 3 distortion types, crisis flags
+    Engagement rate, baseline disclosure
+    [NEW] Glove enrollment (enrolled/partial/not enrolled)
+    [NEW] Avg suppression index
+    [NEW] Suppression event count
+
+  Page 2 — Session Heatmap:
+    Rows = sessions, Columns = 12 distortion types + suppression_index
+    [NEW] Suppression index column: gradient white → orange
+
+  Page 3 — Evidence Quotes + Suppression Events:
+    Top 5 severity-ranked distortion events (unchanged)
+    [NEW] Suppression events section:
+      session date, suppression_index, clench/hrv/fidget breakdown,
+      concurrent transcript segment (if utterance active at event)
+    Footer: "Suppression events are cross-modal physiological
+    observations. Not clinical diagnostic signals.
+    AI-assisted classification, not clinical diagnosis."
+
+  Page 4 — Trajectory Graph:
+    resilience_score over time, session markers,
+    crisis flag markers (red vertical lines)
+    [NEW OPTIONAL] Suppression event markers (orange dots)
+    Baseline period shaded
+
+  Audit: clinical_reports record created on every export.
+
+
+════════════════════════════════════════════
+SECTION 6: API ENDPOINTS (v2.0 Complete)
+════════════════════════════════════════════
+
+POST /session/start
+  Body:     { user_id, session_type: "checkin"|"extended",
+              glove_connected: bool }
+  Response: { session_id, greeting_audio_b64, websocket_token }
+
+WS /session/stream  (bidirectional)
+  Client → Server:
+    { type: "tension_pose", values: [f,f,f,f,f] }         1000ms
+    { type: "tension_glove", hrv:f, fidget:f, clench:f,
+      composite:f, bpm:int, sdnn:f }                       1000ms
+    { type: "audio_chunk", data: binary }                  5s chunks
+
+  Server → Client:
+    { type: "question", text, audio_b64 }
+    { type: "distortion", primary, severity }
+    { type: "suppression_event", suppression_index,
+      clench, hrv, fidget }                                 [NEW]
+    { type: "CRISIS_OVERRIDE", trigger,
+      suppression_active, suppression_index }               [EXTENDED]
+    { type: "cfc_update", resilience_score,
+      delta_R, delta2_R, suppression_index }                [EXTENDED]
+    { type: "transcript_ack", transcript }
+
+POST /session/end
+  Body:     { session_id, reflection_text }
+  Response: { session_summary, next_session_reminder }
+
+GET /journal/{user_id}
+  Response: { sessions, pattern_summary, trajectory,
+              suppression_timeline }                         [NEW field]
+
+GET /export/clinical
+  Query:    user_id, from, to
+  Auth:     clinician role required
+  Response: PDF binary stream (application/pdf)
+
+POST /emergency/cancel
+  Body:     { session_id, reason }
+  Response: { cancelled, twilio_cancelled }
+
+GET /clinician/patient/{user_id}/summary
+  Auth:     clinician role + consent = TRUE
+  Response: { latest_trend, top_distortions, crisis_log,
+              last_n_sessions, evidence_quotes,
+              suppression_summary }                          [NEW field]
+
+
+════════════════════════════════════════════
+SECTION 7: PERFORMANCE REQUIREMENTS
+════════════════════════════════════════════
+
+Operation                                  | Target
+-------------------------------------------|-------------------
+Session init (MediaPipe + greeting)        | < 3 seconds
+Glove connection / fallback                | < 3 seconds
+Safety gate (all 3 checks, parallel)       | < 200ms
+Whisper STT (5s audio chunk, CPU)          | < 3 seconds
+Agent A + Agent B full inference           | < 8 seconds
+CfC inference per tick (4-element)         | < 500ms
+Suppression index computation              | < 5ms
+tension_pose WebSocket interval            | 1000ms
+tension_glove WebSocket interval           | 1000ms
+WebSocket round-trip                       | < 50ms
+CRISIS_OVERRIDE delivery to UI             | < 2 seconds
+Twilio SMS delivery after trigger          | < 30 seconds
+PDF export (90 days)                       | < 10 seconds
+Journal view load                          | < 5 seconds
+
+
+════════════════════════════════════════════
+SECTION 8: PRIVACY AND DATA CONSTRAINTS
+════════════════════════════════════════════
+
+Raw audio:          NEVER persisted.
+Raw video:          NEVER persisted.
+Raw glove serial:   NEVER persisted. Only derived floats stored.
+BPM/SDNN:          Stored per tick (clinical context log only).
+                    Explicitly not used for medical diagnosis.
+All AI inference:   Local (Ollama, Whisper, MediaPipe WASM, CfC).
+Data egress:        Only Twilio SMS payload (crisis event only).
+Supabase:          Derived features only. RLS enforced on all tables.
+Glove data RLS:    glove_ticks follows same policy as tension_ticks.
+                   Clinician reads only consented patient rows.
+Clinician access:  role = 'clinician' + consent_clinician_access = TRUE.
+Regulatory:        CRN and CRN Glove are "decision support tools
+                   providing structured observational data to licensed
+                   clinicians." NOT diagnostic/treatment tools. Not SaMD
+                   Class C/D (India Medical Devices Rules 2017).
+                   Glove is explicitly NOT a medical device.
+
+
+════════════════════════════════════════════
+SECTION 9: NOVEL TECHNICAL CLAIMS (v2.0)
+════════════════════════════════════════════
+
+CLAIM 1 — DERIVATIVE-TRIGGERED INTERVENTION ROUTING
+  Crisis escalation uses d²R/dt² from CfC hidden state, not absolute R.
+  Catches patients at R=0.6 dropping fast before reaching 0.9 stable.
+  No published system implements derivative-based crisis escalation.
+
+CLAIM 2 — MERGED POSE+PHYSIOLOGY TENSION AS CfC TAU MODULATOR
+  merged_tension (0.5*pose + 0.5*glove) modulates CfC ODE tau.
+  Richer than pose-only (v1.0). Physiologically grounded.
+  Suppression-aware routing: when suppression_index > 0.4, glove
+  channel preferred (pose underrepresents true stress state).
+  Not described in any published CfC mental health application.
+
+CLAIM 3 — EPISTEMICALLY ISOLATED MULTI-AGENT CBT PIPELINE
+  Agent A commits output to DB before Agent B receives any input.
+  Zero shared context window. Two independent Ollama /api/generate calls.
+  Prevents tautological Socratic question generation.
+  All existing CBT chatbot literature uses single-context or
+  jointly-prompted architectures.
+
+CLAIM 4 — MULTIMODAL SUPPRESSION DETECTION VIA CROSS-MODAL
+  TENSION DISSOCIATION
+  suppression_index = composite_glove_tension - tension_pose.
+  Suppression event: fidget LOW + clench HIGH + hrv_tension HIGH
+                     while tension_pose LOW (postural calm).
+  "Multimodal suppression detection via cross-modal tension dissociation
+   between skeletal pose estimation and peripheral physiological sensing."
+  No existing CBT support system measures this cross-modal dissociation.
+
+
+════════════════════════════════════════════
+SECTION 10: GLOVE DEMO FRAMING
+════════════════════════════════════════════
+
+Demo script for IDP presentation:
+
+1. Presenter wears glove. Session starts. Judges watch dual tension
+   streams on a visible panel (shown during demo only, hidden in
+   normal use).
+
+2. Presenter walks through a scripted "bad day" scenario:
+   speaks calmly about a genuinely difficult topic.
+   Judges observe: tension_pose stays LOW (composed posture),
+   composite_glove rises (clench increases, hrv_tension rises,
+   fidget stays low).
+   suppression_index climbs on screen in real time.
+
+3. Suppression event fires. Panel highlights: "Suppression detected."
+   A subtle indicator (not alarming) appears on the UX.
+
+4. The physical glove on the presenter's hand makes the data visceral
+   and credible in a way no slide can achieve. The sensor data is real.
+   The suppression signal is real. The ₹900 BOM makes it reproducible.
+
+5. Follow with glove-disconnected demo to show graceful fallback.
+   System continues running pose-only. No degraded UX.
+
+This framing shows: (a) the novel clinical signal, (b) the hardware
+integration, (c) real physiological data driving the model, and
+(d) system robustness when hardware is absent.
+
+
+════════════════════════════════════════════
+END OF TECHNICAL FLOW DOCUMENT v2.0
+════════════════════════════════════════════

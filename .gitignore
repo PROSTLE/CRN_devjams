@@ -40,4 +40,10 @@ Thumbs.db
 # `python -m ml.validation.hrv_reference`. The derived JSON report IS
 # committed, so the calibration numbers travel with the code.
 backend/ml/validation/data/
+backend/crn_reports/
+crn_reports/
 
+# Local tools & backup
+.tools/
+.claude/
+.git_backup/

@@ -1,0 +1,698 @@
+COGNITIVE RESILIENCE NEXUS (CRN)
+Product Requirements Document (PRD)
+Version 2.0 — IDP Project (Glove-Integrated)
+================================================
+
+DOCUMENT METADATA
+-----------------
+Project Name: Cognitive Resilience Nexus (CRN)
+Document Type: Product Requirements Document
+Version: 2.0
+Status: Active Development
+Classification: Internal — IDP Project Documentation
+Primary Stakeholders: Development Team, IDP Guide, Evaluating Faculty
+Last Updated: August 2026
+Change from v1.0: Full integration of CRN Glove hardware peripheral.
+                  Glove adds physiological tension sensing (PPG/HRV,
+                  IMU fidget, flex-sensor clench) alongside pose
+                  estimation. Suppression detection is the primary
+                  new clinical signal. All tech stack, schema, and
+                  flow sections updated accordingly.
+
+---
+
+1. EXECUTIVE SUMMARY
+----------------------
+CRN is a multimodal, AI-augmented mental wellness support system designed
+to bridge the gap between clinical therapy sessions and daily patient
+experience. It operates as a structured check-in ritual that captures:
+
+  - Physiological tension via the CRN Glove (PPG/HRV, IMU, flex sensors)
+  - Skeletal posture via webcam (MediaPipe Pose WASM, browser-side)
+  - Speech via local transcription (OpenAI Whisper, local Python process)
+  - Linguistic cognitive distortions via a locally-hosted LLM pipeline
+
+These four modalities feed a Closed-form Continuous-time (CfC) Liquid
+Neural Network that maintains a continuous longitudinal cognitive
+trajectory model. The glove's physiological tension and the webcam's
+pose-derived tension run in parallel; their divergence is the suppression
+index — the novel clinical signal unique to CRN.
+
+The system serves three distinct users:
+  - The end user (patient/individual) seeking daily emotional support
+  - The clinician (therapist/psychologist) who receives structured reports
+  - The emergency contact who is alerted when crisis indicators fire
+
+CRN does not diagnose. It does not treat. It observes, structures, and
+communicates — acting as a data-driven bridge between patient daily
+experience and clinical care team.
+
+---
+
+2. PROBLEM STATEMENT
+---------------------
+
+2.1 Access and Continuity Gap
+India has ~0.3 psychiatrists per 100,000 people (WHO, 2021). Standard
+care is 45–60 minutes per week — less than 0.6% of the patient's waking
+hours. Therapists operate on recall, not data.
+
+2.2 Recall Bias in Clinical Assessment
+Patient self-report of the preceding week is systematically biased by
+current mood. Therapists make treatment decisions on reconstructed data.
+
+2.3 No Early Warning Infrastructure
+Crisis events build over days. Current care pathways have no mechanism to
+detect deteriorating trajectories between sessions.
+
+2.4 Suppression — The Unmeasured Signal
+Existing tools (Woebot, Wysa, Limbic, Youper) measure what users say.
+None measure what they are holding back. A patient can speak calmly about
+a hard topic while physiologically stressed and physically clenching —
+suppressing their true arousal state. No existing CBT tool measures this
+cross-modal dissociation. The CRN Glove closes this gap.
+
+CRN addresses all four problems: continuous observation, objective signal,
+early warning via CfC trajectory derivatives, and suppression detection
+via pose-physiology divergence.
+
+---
+
+3. GOALS AND NON-GOALS
+------------------------
+
+3.1 Goals
+
+G1: Deliver a daily multimodal check-in that captures speech, posture,
+    and physiological tension as joint inputs to a cognitive pipeline.
+
+G2: Classify cognitive distortions from user speech in real time using
+    a locally-hosted LLM with strict JSON output schema.
+
+G3: Maintain a continuous longitudinal cognitive trajectory model using
+    a CfC network modulated by both pose-derived and glove-derived tension.
+
+G4: Compute a cross-modal suppression index from divergence between
+    pose tension and glove physiological tension, providing a novel
+    clinical signal not available in any existing CBT support system.
+
+G5: Detect crisis-level risk using a deterministic, AI-bypass safety
+    gate and trigger emergency contact notification via SMS.
+
+G6: Generate structured, therapist-readable clinical reports (PDF)
+    summarizing distortion patterns, trajectory trend, suppression
+    events, and session evidence.
+
+G7: Provide an ambient, non-clinical check-in that minimizes observer
+    effect and encourages authentic expression.
+
+3.2 Non-Goals
+
+NG1: CRN does not diagnose any mental health condition.
+NG2: CRN does not replace the therapeutic relationship.
+NG3: CRN does not store raw audio, raw video, or raw glove sensor streams.
+     Only derived features are persisted.
+NG4: CRN is not a primary crisis responder. It alerts humans.
+NG5: CRN does not operate on mobile (Phase 1). Web browser + USB glove only.
+NG6: The CRN Glove is not a medical device. Its signals are observational
+     inputs to a decision support tool, not clinical diagnostics.
+
+---
+
+4. USER PERSONAS
+-----------------
+
+4.1 Primary User — The Individual (Patient)
+
+Name: Arjun, 22, engineering student
+Context: Academic pressure, relationship stress, early anxiety symptoms.
+Goals: Process thoughts daily, understand patterns, have data for counselor.
+Pain points: Doesn't want a fake chatbot. Wants the system to meet him where he is.
+Usage: 10–15 min check-in, 4–5x/week, evenings. Wears glove during session.
+Hardware interaction: Plugs USB cable from glove wrist pocket into laptop.
+                      Chrome Web Serial prompt appears once and is granted.
+
+4.2 Secondary User — The Clinician
+
+Name: Dr. Meera, 38, clinical psychologist
+Context: 6–8 patients/day. Wants between-session data, no time for raw logs.
+Goals: Structured, actionable information including suppression events.
+Pain points: No trust in AI assessments without visible evidence behind them.
+Usage: Reviews CRN clinical PDF before each session. Logs in to dashboard.
+
+4.3 Emergency Contact
+
+Name: Priya, Arjun's older sister
+Usage: Receives SMS alert only. Does not interact with the platform.
+
+---
+
+5. SYSTEM ARCHITECTURE
+------------------------
+
+5.1 Overview
+
+CRN is a client-server application running locally. All AI inference runs
+on the user's machine or local network. No sensitive data leaves the device
+except the Twilio SMS payload on a crisis event.
+
+Components:
+  - Frontend:          React (Vite) + Tailwind CSS
+  - Backend:           Python FastAPI (async)
+  - Glove Interface:   Web Serial API (Chrome only) → Arduino USB
+  - Glove Hardware:    Arduino Uno/Nano + MAX30102 (PPG/HRV) + MPU6050
+                       (IMU) + 4x flex sensors. ~₹900 BOM.
+  - Pose Estimation:   MediaPipe Pose (WASM, browser-side)
+  - Speech Recognition: OpenAI Whisper tiny/base (local Python process)
+  - LLM Inference:     Ollama running Llama-3-8B
+  - Temporal Model:    CfC network via ncps (PyTorch)
+  - Database:          SQLite (local dev), Supabase (production)
+  - Emergency Alert:   Twilio SMS API
+  - TTS:               Coqui TTS (local) or ElevenLabs API
+
+5.2 Glove Hardware Summary
+
+Sensor               | Component    | Signal Derived         | Cost (INR)
+---------------------|--------------|------------------------|----------
+PPG/Heart Rate/HRV   | MAX30102     | hrv_tension: float     | ₹150
+Wrist IMU/Fidget     | MPU6050      | fidget_score: float    | ₹80
+4x Finger Flex       | Flex sensors | clench_score: float    | ₹400
+Microcontroller      | Arduino Nano | Serial USB host        | Owned
+Resistors + Wire     | Passive      | --                     | ₹60
+Glove shell          | Fingerless   | --                     | ₹150
+Total hardware BOM                                           | ~₹900
+
+Arduino firmware emits a CSV line every 200ms over USB Serial:
+  HRV,Fidget,Clench,Composite,BPM,SDNN
+  Example: 0.65,0.12,0.78,0.71,82,34
+
+Web Serial API (Chrome) reads this stream in a browser worker thread
+and batches it into glove_tension_vector every 1000ms alongside the
+pose-derived tension_index.
+
+5.3 Tension Architecture (Dual-Channel)
+
+CHANNEL A — Pose-Derived (MediaPipe, browser WASM):
+  tension_pose = clamp(0.40*shoulder_score + 0.35*fhp_score
+                      + 0.25*wrist_velocity_score, 0.0, 1.0)
+
+CHANNEL B — Physiological (CRN Glove, Web Serial):
+  composite_glove_tension = clamp(0.40*hrv_tension
+                                 + 0.35*clench_score
+                                 + 0.25*fidget_score, 0.0, 1.0)
+
+SUPPRESSION INDEX (Cross-Modal Divergence):
+  suppression_index = composite_glove_tension - tension_pose
+  Range: [-1.0, 1.0]
+  Positive suppression_index: physiologically stressed but externally calm.
+  Pattern: fidget_score LOW + clench_score HIGH + hrv_tension HIGH
+           while tension_pose is LOW → suppression event.
+  This dissociation is the novel clinical signal. No existing CBT tool
+  measures it.
+
+MERGED TENSION FOR CfC:
+  merged_tension = 0.5 * tension_pose + 0.5 * composite_glove_tension
+  merged_tension modulates the CfC ODE tau (time constant) as before.
+  The merged value is richer than pose alone — physiologically grounded.
+
+5.4 Data Flow (Per Session Tick — Updated)
+
+Step 1: User authenticates. Plugs in glove. Chrome Web Serial permission
+        granted. React mounts MediaPipe canvas (hidden) + AudioContext
+        + Web Serial reader. FastAPI sends TTS greeting over WebSocket.
+
+Step 2 (Observation Loop): Two parallel streams:
+  POSE: Webcam → MediaPipe → tension_pose float → WebSocket every 1000ms
+  GLOVE: USB Serial → Web Serial reader → CSV parse → glove_tension_vector
+         (hrv_tension, fidget_score, clench_score, composite_glove_tension,
+          bpm, sdnn) → WebSocket every 1000ms
+  AUDIO: Microphone → 5s chunks → WebSocket binary → Whisper → transcript
+
+Step 3 (Inference Tick): FastAPI merges pose + glove tensors. Computes
+  suppression_index. Safety gate inspects transcript AND suppression index
+  (extreme physiological suppression during crisis language escalates). If
+  clear: Agent A (Classifier) → Agent B (Socratic Generator).
+
+Step 4 (CfC Update): [distortion_severity, merged_tension,
+  session_gap_hours, suppression_index] vector fed into CfC network.
+  merged_tension modulates tau. dR/dt and d²R/dt² computed.
+
+Step 5 (State Persistence): Session record committed including glove fields:
+  avg_glove_tension, avg_suppression_index, suppression_events_count,
+  avg_hrv_tension, avg_clench_score, avg_fidget_score.
+
+Step 6 (Response): Agent B Socratic question → TTS → frontend.
+
+5.5 Database Schema (Core Tables — Summary)
+
+users(id, name, emergency_contact_phone, cfc_hidden_state_blob,
+      glove_enrolled BOOLEAN DEFAULT FALSE)
+
+sessions(id, user_id, started_at, ended_at,
+         avg_tension_pose, avg_glove_tension, avg_merged_tension,
+         avg_suppression_index, suppression_events_count,
+         avg_hrv_tension, avg_clench_score, avg_fidget_score,
+         primary_distortion, distortion_severity,
+         cfc_output, resilience_score, delta_R, delta2_R,
+         glove_connected BOOLEAN)
+
+session_events(id, session_id, event_type, transcript,
+               tension_pose_at_event, glove_tension_at_event,
+               suppression_index_at_event, hrv_tension_at_event,
+               clench_score_at_event, fidget_score_at_event,
+               distortion_type, severity, confidence, evidence_quote,
+               socratic_question, safety_gate_check)
+
+glove_ticks(id, session_id, tick_at, hrv_tension, fidget_score,
+            clench_score, composite_glove_tension, bpm, sdnn,
+            tension_pose_concurrent, suppression_index_at_tick)
+
+crisis_events(id, user_id, session_id, trigger_type, trigger_detail,
+              suppression_index_at_trigger, twilio_sid, resolved_at)
+
+---
+
+6. FEATURE SPECIFICATIONS
+---------------------------
+
+6.1 FEATURE: CRN Glove Connection and Serial Stream
+
+Priority: P0 (Core — system is designed around dual-channel tension)
+
+Description: On session start, the browser requests Web Serial access
+(Chrome only). Arduino firmware streams CSV every 200ms. A browser worker
+thread parses the CSV and maintains a rolling 5-sample buffer, emitting
+glove_tension_vector to the main thread every 1000ms alongside pose data.
+
+Graceful degradation: If glove is not connected or Web Serial permission
+is denied, the system falls back to pose-only tension (v1.0 behavior).
+Session is flagged glove_connected = FALSE. Clinical report notes fallback.
+The glove absence does not block the check-in.
+
+Arduino firmware output format (200ms interval, UTF-8 CSV):
+  HRV,Fidget,Clench,Composite,BPM,SDNN
+  All floats in [0,1] except BPM (integer) and SDNN (ms, float)
+  HRV field = normalized inverse SDNN (high HRV tension = low SDNN)
+
+Web Serial connection flow:
+  1. React renders "Connect Glove" button on session start screen
+  2. User clicks → navigator.serial.requestPort() prompts Chrome
+  3. Port opens at 9600 baud
+  4. ReadableStream piped to TextDecoderStream, line-buffered
+  5. Each CSV line parsed → glove_tension_vector updated
+  6. Worker postMessage every 1000ms → main thread → WebSocket
+
+Acceptance Criteria:
+  - Glove data arrives at FastAPI ≤1100ms after Arduino emits
+  - Fallback to pose-only works without user error if glove absent
+  - CSV parse errors (malformed line) are silently skipped, not fatal
+  - BPM and SDNN displayed on a subtle session status indicator (not
+    shown during session to reduce observer effect; visible post-session)
+
+6.2 FEATURE: Suppression Detection
+
+Priority: P0 (Novel Clinical Claim — must be demonstrated for IDP)
+
+Description: Suppression index computed every tick as:
+  suppression_index = composite_glove_tension - tension_pose
+
+A suppression_event is logged when ALL three conditions hold:
+  1. fidget_score < 0.25  (external calm — not fidgeting)
+  2. clench_score > 0.70  (internal grip — physical holding-on)
+  3. hrv_tension > 0.65   (autonomic load — stressed HRV)
+  AND tension_pose < 0.40 (posture looks calm)
+
+This three-way physiological pattern with external postural calm is
+the suppression signature. It indicates the patient is holding it
+together externally while autonomically and physically stressed.
+
+Suppression events are:
+  - Logged to session_events with event_type = 'suppression_event'
+  - Counted in sessions.suppression_events_count
+  - Surfaced in clinical PDF Page 3 alongside evidence quotes
+  - Used as a secondary escalation signal in the safety gate
+    (high suppression_index during lexical crisis flag → escalates
+     crisis_event trigger_detail with suppression context)
+
+Acceptance Criteria:
+  - Suppression event correctly detected in synthetic test scenario
+    (fidget=0.1, clench=0.9, hrv_tension=0.8, tension_pose=0.2)
+  - Suppression event NOT fired when fidget is high (external arousal)
+  - Suppression index logged per tick to glove_ticks table
+  - Clinical report Page 3 includes suppression events with
+    concurrent evidence_quote where available
+
+6.3 FEATURE: Ambient Greeting and TTS Interface
+(Unchanged from v1.0 — see original spec)
+
+6.4 FEATURE: Pose Estimation and Tension Index (Channel A)
+
+Same heuristics as v1.0:
+  tension_pose = clamp(0.40*shoulder_score + 0.35*fhp_score
+                      + 0.25*wrist_velocity_score, 0.0, 1.0)
+
+Now one of two parallel tension channels. Transmitted every 1000ms
+alongside glove_tension_vector in the same WebSocket message batch.
+The merged_tension = 0.5*tension_pose + 0.5*composite_glove_tension
+is the primary CfC input.
+
+6.5 FEATURE: Local Speech Transcription
+(Unchanged from v1.0 — Whisper tiny/base, 5s chunks, local)
+
+6.6 FEATURE: Multi-Agent CBT Inference Pipeline
+
+Agent A input now includes: transcript_segment + merged_tension
+  (richer than pose-only tension_index used in v1.0)
+  merged_tension entered into Agent A prompt as context:
+  "Physical tension level during this statement: [value] (merged
+   pose+physiology). Suppression index: [value]."
+
+Agent A output schema unchanged (primary_distortion, severity,
+  evidence_quote, confidence, secondary_distortion).
+
+Agent B unchanged. Epistemic isolation unchanged.
+
+6.7 FEATURE: CfC Temporal Trajectory Model
+
+Input vector per tick (extended from v1.0):
+  [distortion_severity, merged_tension, session_gap_hours,
+   suppression_index]
+  Hidden state dimension: 32 units (unchanged)
+  Output: resilience_score (float, 0.0–1.0)
+
+Novel tau modulation (updated):
+  tau is now modulated by merged_tension (both channels), not pose alone.
+  When both physiological and postural tension are high simultaneously,
+  tau is minimized → hidden state evolves fastest → maximum sensitivity
+  to cognitive change during high-stress sessions.
+
+  Additionally: when suppression_index is high (physiologically stressed
+  but postally calm), tau is modulated by composite_glove_tension
+  preferentially, because the glove is the truthful channel when the
+  pose signal is underrepresenting stress.
+
+Derivatives and persistence unchanged from v1.0.
+
+6.8 FEATURE: Safety Gate (Deterministic Crisis Interceptor)
+
+Two triggers from v1.0 unchanged:
+  Check A (Lexical): negation-aware regex against crisis lexicon
+  Check B (Trajectory): d²R/dt² < -0.15/hr²
+
+New Check C (Physiological Suppression + Lexical Co-occurrence):
+  Condition: lexical flag fires AND suppression_index > 0.50
+  Effect: trigger_detail includes suppression context:
+    { "suppression_index": float, "clench_score": float,
+      "hrv_tension": float }
+  This does NOT lower the lexical threshold. It enriches the
+  crisis_events record for clinical review. Twilio SMS includes:
+  "[Name]'s CRN app has flagged a distress event. Physiological
+   suppression indicators were also active during this alert."
+
+6.9 FEATURE: Journal and Cognitive Repository
+
+User-facing journal additions (glove fields visible post-session):
+  - Per session: avg BPM, SDNN (heart rate context)
+  - Suppression event count for session ("2 suppression moments detected")
+  - Suppression trend graph (suppression_index over sessions)
+
+Clinician view additions:
+  - Suppression index timeline per session
+  - Per-event: suppression_index_at_event, clench/fidget/hrv breakdown
+  - Suppression events flagged in evidence quotes section
+
+6.10 FEATURE: Clinical PDF Export
+
+Page 1 (Executive Summary) additions:
+  - Glove enrollment status (enrolled / not enrolled / fallback sessions)
+  - Average suppression index over report period
+  - Suppression event count
+
+Page 2 (Session Heatmap): unchanged structure, but avg_suppression_index
+  column added to the right of distortion type columns.
+
+Page 3 (Evidence Quotes) additions:
+  - Suppression events listed alongside evidence quotes
+  - Each entry: session date, suppression_index, clench/hrv breakdown,
+    concurrent transcript segment (if utterance was in progress)
+  - Footer updated: "Suppression events are cross-modal physiological
+    observations. Not clinical diagnostic signals."
+
+Page 4 (Trajectory Graph): unchanged. Suppression events can be
+  optionally overlaid as orange markers on the resilience score line.
+
+---
+
+7. TECHNICAL REQUIREMENTS
+--------------------------
+
+7.1 Performance
+
+All v1.0 targets preserved plus:
+  - Glove serial data latency to FastAPI: < 1100ms from Arduino emit
+  - Suppression index computation: < 5ms (trivial arithmetic)
+  - Glove connection timeout: graceful fallback in < 3s if port unavailable
+  - Web Serial parse error rate: < 1% of CSV lines under normal operation
+
+7.2 Privacy and Data
+
+All v1.0 constraints preserved plus:
+  - Raw glove sensor stream (CSV) is NOT persisted. Only derived floats
+    (hrv_tension, fidget_score, clench_score, suppression_index) are stored.
+  - BPM and SDNN are stored per tick for clinical context but are not
+    used for medical diagnosis or treatment recommendations.
+
+7.3 Offline Capability
+  Core session loop works fully offline (glove + pose + Whisper + LLM + CfC).
+  Twilio requires internet (acceptable — crisis only).
+
+7.4 Browser Compatibility
+  Chrome 110+ required (Web Serial API + MediaPipe WASM SIMD both require
+  Chrome. Firefox does not support Web Serial API.)
+  Mobile: Not supported (Phase 1).
+
+7.5 Glove Hardware Requirements
+  Arduino Uno or Nano (USB-A or USB-C depending on board variant)
+  Chrome must be running on a machine with a physical USB port
+  Web Serial API requires HTTPS or localhost origin
+
+---
+
+8. API SPECIFICATION (KEY ENDPOINTS — UPDATED)
+
+POST /session/start
+  Body: {user_id, session_type, glove_connected: bool}
+  Response: {session_id, greeting_audio_b64, websocket_token}
+
+WS /session/stream
+  Client sends: {type: "tension_pose", values: [float x5]}
+  Client sends: {type: "tension_glove", hrv: f, fidget: f,
+                 clench: f, composite: f, bpm: int, sdnn: f}
+  Client sends: {type: "audio_chunk", data: binary}
+  Server sends: {type: "question", text: string, audio_b64: string}
+  Server sends: {type: "distortion", primary: string, severity: float}
+  Server sends: {type: "suppression_event", suppression_index: float,
+                 clench: float, hrv: float}
+  Server sends: {type: "CRISIS_OVERRIDE", trigger: string,
+                 suppression_active: bool}
+  Server sends: {type: "cfc_update", resilience_score: float,
+                 suppression_index: float}
+
+POST /session/end
+  Body: {session_id, reflection_text: string | null}
+  Response: {session_summary, next_session_reminder}
+
+GET /journal/{user_id}
+  Response: {sessions, pattern_summary, trajectory,
+             suppression_timeline}
+
+GET /export/clinical
+  Query: user_id, from, to
+  Response: PDF binary stream
+
+POST /emergency/cancel
+  Body: {session_id, reason}
+
+---
+
+9. PHASED DELIVERY PLAN
+-------------------------
+
+Phase 1 — The Pipes (Days 1–3)
+  React + FastAPI scaffold, WebSocket
+  MediaPipe WASM → tension_pose
+  Whisper STT → transcript
+  Web Serial → glove CSV parse → glove_tension_vector
+  Suppression index computed in browser, logged to console
+  Deliverable: Dual tension streams (pose + glove) arriving at FastAPI
+
+Phase 2 — The Brain (Days 4–7)
+  Ollama + Llama-3-8B, Agent A + B
+  TTS, ambient glow
+  SQLite schema with all glove fields
+  Suppression events logged to session_events
+  Deliverable: Full check-in loop with suppression logging
+
+Phase 3 — The Liquid State (Days 8–10)
+  ncps CfC, synthetic pre-training
+  4-element input vector (distortion_severity, merged_tension,
+    session_gap_hours, suppression_index)
+  Tau modulated by merged_tension + suppression channel logic
+  Resilience score graph + suppression trend in journal
+  Deliverable: CfC running on all 4 inputs, derivatives logged
+
+Phase 4 — Safety Gate (Days 11–12)
+  Lexical + trajectory + physiological-suppression checks
+  CRISIS_OVERRIDE with suppression_active flag
+  Twilio SMS with suppression context
+  Deliverable: Full 3-check safety gate, tested
+
+Phase 5 — Clinical Export (Days 13–14)
+  PDF with suppression timeline on Page 3
+  Clinician view with suppression breakdown
+  Glove enrollment status in report header
+  Deliverable: Full clinical PDF demonstrable end-to-end
+
+---
+
+10. OPEN QUESTIONS AND DECISIONS PENDING
+
+OQ1: Whisper model size — tiny vs base. Benchmark Day 1.
+OQ2: ElevenLabs vs Coqui TTS. ElevenLabs for demo, Coqui for prod.
+OQ3: CfC pre-training dataset — synthetic only for Phase 1.
+OQ4: Regulatory framing — "decision support" framing maintained.
+OQ5: Hindi STT — Phase 2 consideration.
+OQ6 (NEW): Arduino firmware stability — test CSV output rate under
+     continuous 30-minute operation before IDP demo. Verify no
+     serial buffer overflow at 9600 baud / 200ms emit rate.
+OQ7 (NEW): Web Serial origin restriction — demo must run on
+     localhost or HTTPS. HTTP served on non-localhost fails.
+OQ8 (NEW): Flex sensor calibration — raw ADC values need per-user
+     normalization (hand size varies). Implement session-start
+     30-second baseline calibration: user holds hand relaxed,
+     system records baseline ADC per sensor, normalizes to [0,1].
+
+---
+
+11. RISKS AND MITIGATIONS
+
+R1: Safety gate false positive — 3s cancel window. (unchanged)
+R2: LLM distortion misclassification — confidence threshold. (unchanged)
+R3: CfC cold start — first 5 sessions labeled baseline. (unchanged)
+R4: Observer effect — journaling framing. (unchanged)
+R5: Twilio SMS alarms contact — calibrated SMS text. (unchanged)
+
+R6 (NEW): Glove not available for demo
+  Mitigation: Graceful fallback to pose-only. Suppression features
+  degrade gracefully — session still runs, glove_connected = FALSE.
+  Demo script includes glove-connected and fallback-only scenarios.
+
+R7 (NEW): Flex sensor ADC noise corrupts clench signal
+  Mitigation: 5-sample rolling average applied to each flex sensor
+  output in Arduino firmware before CSV emit. Outlier spike rejection
+  (|current - prev| > 0.4 in normalized range → discard, hold prev).
+
+R8 (NEW): Web Serial not available in student lab browser
+  Mitigation: Demo uses personal laptop with Chrome. If lab machine
+  is Firefox-only, use fallback mode and present glove as physical
+  demo object with simulated data from a pre-recorded CSV replay.
+
+---
+
+12. NOVEL TECHNICAL CLAIMS (Updated — 4 Claims)
+
+CLAIM 1: Derivative-Triggered Intervention Routing
+  dR/dt and d²R/dt² from CfC hidden state trigger crisis escalation,
+  not absolute resilience threshold. No published system does this.
+
+CLAIM 2: Merged Pose+Physiology Tension as CfC Tau Modulator
+  merged_tension (0.5*pose + 0.5*glove) modulates CfC ODE tau.
+  Richer than pose-only. Physiologically grounded.
+  When glove and pose diverge (suppression), glove channel preferred
+  for tau modulation. Not described in any CfC mental health literature.
+
+CLAIM 3: Epistemically Isolated Multi-Agent CBT Pipeline
+  Agent A commits to DB before Agent B receives any input. Zero shared
+  context. Prevents tautological Socratic generation. Not in literature.
+
+CLAIM 4: Multimodal Suppression Detection via Cross-Modal
+  Tension Dissociation
+  Suppression index = composite_glove_tension - tension_pose.
+  Detects physiological arousal hidden beneath postural calm.
+  "Multimodal suppression detection via cross-modal tension dissociation
+   between skeletal pose estimation and peripheral physiological sensing."
+  Not described in existing CBT support system literature.
+
+---
+
+13. SUCCESS METRICS
+
+For IDP Evaluation:
+  - All 5 phases delivered on schedule
+  - Dual tension streams demonstrable (pose + glove concurrent)
+  - Suppression event detected and logged in synthetic test
+  - Full check-in loop demonstrable end-to-end
+  - Crisis detection fires correctly (all 3 checks)
+  - Clinical PDF with suppression section exports correctly
+
+For Research/Publication (Post-IDP):
+  - Suppression index shows correlation with validated anxiety scales
+    (GAD-7) across N >= 20 participants
+  - Suppression events co-occur with high-severity distortion events
+    at rate significantly above chance (chi-square, p < 0.05)
+  - CfC trajectory shows correlation with PHQ-9 across N >= 20
+  - Distortion classification: Cohen's kappa >= 0.6 vs therapist rater
+  - Safety gate: 0 false negatives; false positive rate < 10%
+
+---
+
+APPENDIX: TECHNICAL GLOSSARY
+------------------------------
+CfC: Closed-form Continuous-time network. Liquid neural network.
+     Hidden state modeled as ODE solution. Continuous-time temporal
+     modeling without discrete time steps.
+
+dR/dt: First derivative of resilience score. Negative = declining.
+
+d²R/dt²: Second derivative. Negative + large magnitude = accelerating
+     decline. Used for predictive crisis escalation.
+
+Tension Index (Pose): Normalized scalar from MediaPipe landmarks.
+  Shoulder elevation, forward head posture, wrist velocity.
+
+Composite Glove Tension: Normalized scalar from CRN Glove sensors.
+  HRV tension (MAX30102), clench score (flex sensors), fidget
+  (MPU6050).
+
+Merged Tension: 0.5*tension_pose + 0.5*composite_glove_tension.
+  Primary CfC tau modulator.
+
+Suppression Index: composite_glove_tension - tension_pose.
+  Positive = physiologically stressed but posturely calm.
+  The novel clinical signal of CRN v2.0.
+
+Suppression Event: Session event where fidget < 0.25, clench > 0.70,
+  hrv_tension > 0.65, AND tension_pose < 0.40 simultaneously.
+
+HRV Tension: Derived from MAX30102 SDNN measurement. High HRV tension
+  = low SDNN = reduced heart rate variability = autonomic stress load.
+
+Clench Score: Normalized mean deflection across 4 flex sensors.
+  High score = finger flexion = physical holding/gripping.
+
+Fidget Score: MPU6050 wrist accelerometer RMS over 200ms window.
+  High score = physical restlessness/hyperarousal.
+
+Web Serial API: Chrome browser API for bidirectional USB serial
+  communication with microcontrollers (Arduino). Not available in
+  Firefox.
+
+Observer Effect: Subjects change behavior when aware of being analyzed.
+  Key UX design constraint. Addressed by journaling framing, no
+  real-time scores, ambient (not clinical) UI.
+
+SaMD: Software as a Medical Device. CRN framed as decision support
+  tool, not diagnostic/treatment tool. Outside CDSCO Class C/D.
+
+ncps: Neural Circuit Policies. PyTorch library for CfC networks.
+  Developed by MIT CSAIL.

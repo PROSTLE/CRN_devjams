@@ -1,0 +1,1555 @@
+╔══════════════════════════════════════════════════════════════════════════════════╗
+║              COGNITIVE RESILIENCE NEXUS (CRN) — DESIGN FLOW DOCUMENT          ║
+║                    Complete System Map: What Goes Where                        ║
+║                    Version 2.0 | IDP Project | VIT Vellore                    ║
+╚══════════════════════════════════════════════════════════════════════════════════╝
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+READING GUIDE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+This document maps CRN from physical electrons to clinical PDF.
+It is organized in five layers:
+
+  LAYER 0 — HARDWARE (physical sensors → Arduino)
+  LAYER 1 — BROWSER (React + MediaPipe + Web Serial + AudioContext)
+  LAYER 2 — TRANSPORT (WebSocket protocol — what travels where)
+  LAYER 3 — BACKEND (FastAPI — all server-side logic)
+  LAYER 4 — STORAGE (database schema — what lives where)
+  LAYER 5 — OUTPUT (journal, PDF, SMS — what leaves the system)
+
+After the layers, a complete SESSION TIMELINE shows how every
+component interacts tick-by-tick during a real session.
+
+Then: COMPONENT DIRECTORY — every file, what it does, where it lives.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LAYER 0 — HARDWARE
+What exists physically. Where each sensor sits. What raw signal it produces.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+PHYSICAL OBJECT: CRN Glove (fingerless gym glove, ₹900 BOM)
+
+┌─────────────────┬───────────────┬──────────────────┬───────────────────────┐
+│ Component       │ Location      │ Raw Signal       │ Protocol to Arduino   │
+├─────────────────┼───────────────┼──────────────────┼───────────────────────┤
+│ MAX30102        │ Fingertip cap │ PPG waveform     │ I²C (SDA/SCL)         │
+│ (PPG sensor)    │ (index)       │ Red + IR light   │ Address 0x57          │
+│                 │               │ absorption       │ 400 samples/sec       │
+│                 │               │                  │ 18-bit resolution     │
+├─────────────────┼───────────────┼──────────────────┼───────────────────────┤
+│ MPU6050         │ Wrist pocket  │ 3-axis accel +   │ I²C (SDA/SCL)         │
+│ (IMU)           │               │ 3-axis gyro      │ Address 0x68          │
+│                 │               │ (6 raw floats)   │ 200Hz sample rate     │
+├─────────────────┼───────────────┼──────────────────┼───────────────────────┤
+│ Flex Sensor ×4  │ Dorsal surface│ Resistance       │ Analog pins A0–A3     │
+│ (2.2" resistive)│ each finger   │ 10–50 kΩ range   │ via 10kΩ voltage div  │
+│                 │               │ (bend = higher R)│ ADC: 0–1023 (10-bit)  │
+├─────────────────┼───────────────┼──────────────────┼───────────────────────┤
+│ Arduino Nano    │ Wrist pocket  │ —                │ USB Serial (9600 baud)│
+│ (host MCU)      │               │ Processes all    │ → Laptop Chrome       │
+│                 │               │ sensor inputs    │                       │
+└─────────────────┴───────────────┴──────────────────┴───────────────────────┘
+
+ARDUINO FIRMWARE LOGIC (runs on-device, every 200ms):
+
+  Step 1 — Read MAX30102 via I²C:
+    → Compute BPM from peak detection on PPG waveform
+    → Compute SDNN over rolling 30-second NN interval buffer
+    → hrv_tension = clamp(1 - normalize(SDNN, min=20, max=80), 0, 1)
+       (Low SDNN → High hrv_tension. High stress = low HRV variability.)
+
+  Step 2 — Read MPU6050 via I²C:
+    → Read accel X, Y, Z raw values (200Hz)
+    → Compute RMS magnitude over 200ms window (40 samples):
+       rms = sqrt(mean(x²+y²+z²)) over window
+    → fidget_score = clamp(normalize(rms, baseline, max_observed), 0, 1)
+
+  Step 3 — Read flex sensors (A0–A3):
+    → Per sensor: apply 5-sample rolling average
+    → Per sensor: spike rejection (|current - prev| > 0.4 → hold prev)
+    → Per sensor: normalize using per-session calibration baseline:
+       normalized = (ADC_raw - baseline_ADC) / (max_ADC - baseline_ADC)
+    → clench_score = mean(normalized_A0, _A1, _A2, _A3)
+
+  Step 4 — Compute composite:
+    composite = 0.40×hrv_tension + 0.35×clench_score + 0.25×fidget_score
+
+  Step 5 — Emit CSV line to Serial:
+    Serial.println(hrv + "," + fidget + "," + clench + ","
+                   + composite + "," + BPM + "," + SDNN)
+    Format: "0.65,0.12,0.78,0.71,82,34.1\n"
+
+  CALIBRATION PHASE (session start, first 30 seconds):
+    Arduino emits: "CALIBRATE,<b0>,<b1>,<b2>,<b3>\n"
+    b0–b3 = relaxed baseline ADC values per flex sensor.
+    Browser receives this line, stores calibration constants, ACKs.
+    All subsequent flex readings normalized against this baseline.
+
+ADDITIONAL SENSOR (not on glove):
+  Webcam — USB or built-in laptop camera
+    → Captured by browser getUserMedia API
+    → Frames passed to MediaPipe WASM (never leaves browser)
+    → 33 skeletal landmark coordinates produced
+
+  Microphone — built-in laptop mic
+    → Captured by browser MediaRecorder API
+    → 5-second binary chunks → WebSocket → FastAPI → Whisper
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LAYER 1 — BROWSER (React 18 + Vite)
+What the frontend does. What runs where. What it produces.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+BROWSER THREAD MAP:
+
+  Main Thread (React)
+  ├── UI rendering (session screen, ambient glow, emergency screen)
+  ├── WebSocket send/receive (batched every 1000ms)
+  ├── AudioContext: mic RMS + TTS RMS → CSS glow animation
+  └── State: glove_tension_vector, tension_pose, transcript_display
+
+  Worker Thread A — MediaPipe WASM (pose)
+  ├── Input: webcam frames from getUserMedia
+  ├── Process: MediaPipe Pose WASM module, ~30 FPS
+  ├── Output: 33 landmark {x,y,z} objects per frame
+  └── postMessage to main thread → tension_pose computed → WebSocket
+
+  Worker Thread B — Web Serial reader (glove)
+  ├── Input: USB serial stream from Arduino (9600 baud)
+  ├── Process: ReadableStream → TextDecoderStream → line buffer
+  ├── Parse: each CSV line → {hrv, fidget, clench, composite, bpm, sdnn}
+  ├── Buffer: last 5 composite values maintained
+  └── postMessage to main thread every 1000ms → WebSocket
+
+  AudioWorklet — mic capture
+  ├── Input: getUserMedia mic stream
+  ├── Process: 5-second chunk accumulation via MediaRecorder
+  └── Output: binary audio blobs → WebSocket (binary frame)
+
+TENSION_POSE COMPUTATION (main thread, every 1000ms):
+
+  Inputs: last 60 frames of landmarks from Worker Thread A
+
+  shoulder_elevation_score:
+    left_shoulder  = landmark[11].y
+    right_shoulder = landmark[12].y
+    baseline_y     = rolling 60-frame mean
+    deviation      = mean(|left_shoulder - baseline_y|,
+                          |right_shoulder - baseline_y|)
+    shoulder_score = normalize(deviation, 0, 0.15)   [clamped 0–1]
+
+  forward_head_posture_score:
+    ear_y    = mean(landmark[7].y, landmark[8].y)
+    shld_y   = mean(landmark[11].y, landmark[12].y)
+    ear_x    = mean(landmark[7].x, landmark[8].x)
+    shld_x   = mean(landmark[11].x, landmark[12].x)
+    fhp_offset = (ear_x - shld_x) / frame_width
+    fhp_score  = normalize(fhp_offset, 0, 0.08)     [clamped 0–1]
+
+  wrist_velocity_score:
+    prev_left  = landmark[15] from frame N-1
+    curr_left  = landmark[15] from frame N
+    velocity   = sqrt((dx)² + (dy)²) per frame
+    wrist_score = normalize(rolling_mean(velocity, 10frames), 0, 0.05)
+
+  tension_pose = clamp(
+    0.40 × shoulder_score
+  + 0.35 × fhp_score
+  + 0.25 × wrist_score
+  , 0.0, 1.0)
+
+COMPOSITE GLOVE TENSION (main thread, from Worker Thread B):
+
+  composite_glove_tension = mean of last 5 composite values from Arduino
+  (Arduino already computed: 0.40×hrv + 0.35×clench + 0.25×fidget)
+
+SUPPRESSION INDEX (computed FastAPI-side, but pre-displayed browser-side):
+  suppression_index = composite_glove_tension - tension_pose
+  Range: [-1.0, 1.0]
+
+MERGED TENSION (computed FastAPI-side):
+  merged_tension = 0.5×tension_pose + 0.5×composite_glove_tension
+  If glove_connected = FALSE: merged_tension = tension_pose
+
+AMBIENT GLOW (AudioContext + CSS custom property):
+  getUserMedia mic → AnalyserNode → getFloatTimeDomainData()
+  RMS = sqrt(mean(samples²)) over 2048-sample FFT buffer
+  mic_rms scaled → CSS variable --glow-radius (0px to 40px)
+  TTS audio decoded → same AnalyserNode when AI is speaking
+  AI speaking   → --glow-color: #4A90D9 (therapist-blue)
+  User speaking → --glow-color: #F5A623 (user-amber)
+
+REACT PAGES / ROUTES:
+
+  /login            → Supabase Auth (email + JWT)
+  /session/start    → "Connect Glove" button + session type selector
+  /session/active   → Live check-in UI (ambient glow + transcript display)
+  /emergency        → Crisis screen (3-second countdown + helplines)
+  /journal          → Session history + trajectory graph + suppression trend
+  /journal/session  → Single session detail (events, distortions, suppression)
+  /clinician        → Clinician dashboard (patient list)
+  /clinician/patient→ Patient detail + PDF export button
+
+KEY REACT HOOKS:
+
+  useGlove.ts
+    - Manages Web Serial connection lifecycle
+    - Parses CSV lines from Arduino
+    - Maintains rolling 5-sample composite buffer
+    - postMessage to main thread every 1000ms
+    - Handles CALIBRATE line, graceful fallback
+
+  usePose.ts
+    - Loads MediaPipe WASM module in worker
+    - Feeds webcam frames to landmark detection
+    - Computes tension_pose from landmark geometry
+    - Batches last 5 values every 1000ms
+
+  useAudio.ts
+    - MediaRecorder in 5-second chunks
+    - AudioContext for glow RMS
+    - WebSocket binary frame dispatch
+
+  useSession.ts
+    - WebSocket lifecycle
+    - Merges incoming server messages
+    - Routes CRISIS_OVERRIDE to /emergency
+    - Updates transcript display
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LAYER 2 — TRANSPORT (WebSocket Protocol)
+Every message type. Direction. Fields. Timing.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WEBSOCKET ENDPOINT: WS /session/stream
+Authentication: JWT token passed as query param on connect.
+Connection: one persistent WebSocket per active session.
+
+─────────────────────────────────────────────────────────────────────
+CLIENT → SERVER MESSAGES (browser to FastAPI)
+─────────────────────────────────────────────────────────────────────
+
+TYPE: "tension_pose"
+  Sent: every 1000ms during active session
+  Fields:
+    values: [f, f, f, f, f]   ← last 5 tension_pose floats [0,1]
+  Where generated: usePose.ts → main thread → WebSocket
+
+TYPE: "tension_glove"
+  Sent: every 1000ms if glove_connected = TRUE
+  Fields:
+    hrv:       float [0,1]    ← hrv_tension
+    fidget:    float [0,1]    ← fidget_score
+    clench:    float [0,1]    ← clench_score
+    composite: float [0,1]    ← composite_glove_tension (mean of last 5)
+    bpm:       int            ← beats per minute
+    sdnn:      float          ← SDNN in ms
+  Where generated: useGlove.ts → main thread → WebSocket
+
+TYPE: "audio_chunk"
+  Sent: every 5 seconds (MediaRecorder timeslice)
+  Data: binary WebSocket frame (raw audio bytes, ~160KB per chunk)
+  Format: WebM or WAV depending on browser MediaRecorder support
+  Where generated: useAudio.ts → MediaRecorder → WebSocket binary
+
+─────────────────────────────────────────────────────────────────────
+SERVER → CLIENT MESSAGES (FastAPI to browser)
+─────────────────────────────────────────────────────────────────────
+
+TYPE: "transcript_ack"
+  Sent: after Whisper processes each audio chunk
+  Fields:
+    transcript: string   ← transcribed text from last 5s chunk
+  Latency: <3 seconds after audio chunk received
+
+TYPE: "distortion"
+  Sent: after Agent A inference completes
+  Fields:
+    primary:   string    ← distortion type (e.g. "catastrophizing")
+    severity:  float     ← [0,1]
+    evidence:  string    ← verbatim quote substring
+  Latency: <8 seconds after transcript received
+
+TYPE: "question"
+  Sent: after Agent B inference completes
+  Fields:
+    text:       string   ← Socratic question text
+    audio_b64:  string   ← base64 TTS audio (ElevenLabs or Coqui)
+  Latency: <12 seconds total (Agent A + Agent B + TTS)
+
+TYPE: "suppression_event"
+  Sent: whenever FastAPI detects suppression conditions met
+  Fields:
+    suppression_index: float
+    clench:            float
+    hrv:               float
+    fidget:            float
+  Logged: to session_events with event_type='suppression_event'
+
+TYPE: "cfc_update"
+  Sent: after CfC inference each tick
+  Fields:
+    resilience_score: float
+    delta_R:          float | null
+    delta2_R:         float | null
+    suppression_index: float
+  Note: not displayed in real-time to user (observer effect mitigation)
+  Logged to cfc_trajectory_log
+
+TYPE: "CRISIS_OVERRIDE"
+  Sent: when safety gate Check A or B fires
+  Fields:
+    trigger:            "lexical" | "trajectory" | "both" | "lexical_with_suppression"
+    suppression_active: bool
+    suppression_index:  float | null
+  Effect: React routes to /emergency immediately
+
+TYPE: "greeting"
+  Sent: at session start (from POST /session/start response)
+  Fields:
+    audio_b64: string   ← TTS greeting audio base64
+
+─────────────────────────────────────────────────────────────────────
+REST ENDPOINTS (HTTP, not WebSocket)
+─────────────────────────────────────────────────────────────────────
+
+POST /session/start
+  Body:  { user_id, session_type, glove_connected: bool }
+  Returns: { session_id, greeting_audio_b64, websocket_token }
+  Side effects:
+    → Creates sessions record in DB
+    → Loads cfc_hidden_state_blob for user
+    → Generates TTS greeting
+    → Returns token for WS auth
+
+POST /session/end
+  Body:  { session_id, reflection_text: string | null }
+  Returns: { session_summary, next_session_reminder }
+  Side effects:
+    → Computes session averages (tension, glove, suppression)
+    → Saves CfC hidden state blob back to users table
+    → Computes dR/dt and d²R/dt²
+    → Updates pattern_summaries table
+
+GET /journal/{user_id}
+  Returns: { sessions[], pattern_summary, trajectory,
+             suppression_timeline }
+  Auth: patient sees own records only (RLS)
+
+GET /export/clinical?user_id=&from=&to=
+  Returns: PDF binary stream (ReportLab)
+  Auth: clinician role required + patient consent flag
+
+GET /clinician/patient/{user_id}/summary
+  Returns: { latest_trend, top_distortions, crisis_log,
+             suppression_summary }
+  Auth: clinician role + consent_clinician_access=TRUE
+
+POST /emergency/cancel
+  Body:  { session_id, reason }
+  Returns: { cancelled, twilio_cancelled }
+  Side effects: cancels Twilio send if within window
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LAYER 3 — BACKEND (Python FastAPI, async)
+Every service. Every inference step. Every decision path.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+BACKEND FILE STRUCTURE:
+
+  backend/
+  ├── main.py                    ← FastAPI app init, router registration
+  ├── config.py                  ← All env vars and thresholds
+  ├── database.py                ← SQLAlchemy async engine + session factory
+  ├── models.py                  ← SQLAlchemy ORM models (all tables)
+  ├── schemas.py                 ← Pydantic schemas for all API I/O
+  │
+  ├── routers/
+  │   ├── session.py             ← POST /session/start, /session/end
+  │   ├── journal.py             ← GET /journal/{user_id}
+  │   ├── export.py              ← GET /export/clinical (PDF)
+  │   ├── clinician.py           ← GET /clinician/patient/...
+  │   └── emergency.py           ← POST /emergency/cancel
+  │
+  ├── websocket/
+  │   └── session_ws.py          ← WS /session/stream handler
+  │                                 Receives tension_pose, tension_glove,
+  │                                 audio_chunk. Orchestrates all inference.
+  │
+  ├── services/
+  │   ├── tension_service.py     ← Merges channels, computes suppression_index,
+  │   │                             detects suppression events, logs glove_ticks
+  │   ├── whisper_service.py     ← Spawns local Whisper subprocess,
+  │   │                             receives binary audio, returns transcript
+  │   ├── agent_a_service.py     ← Ollama Llama-3-8B distortion classifier,
+  │   │                             builds prompt, validates JSON output,
+  │   │                             commits to session_events DB
+  │   ├── agent_b_service.py     ← Ollama Llama-3-8B Socratic generator,
+  │   │                             receives only Agent A's JSON, returns question
+  │   ├── tts_service.py         ← ElevenLabs API (demo) / Coqui TTS (prod),
+  │   │                             converts Agent B question to audio b64
+  │   ├── cfc_service.py         ← Loads/saves hidden state, runs ncps CfC
+  │   │                             forward pass, computes derivatives,
+  │   │                             applies tau modulation logic
+  │   ├── safety_gate.py         ← Checks A, B, C (deterministic, <200ms),
+  │   │                             fires Twilio if not cancelled
+  │   ├── pdf_service.py         ← ReportLab 4-page clinical PDF generation
+  │   └── twilio_service.py      ← Async Twilio SMS dispatch + cancel logic
+  │
+  └── ml/
+      ├── cfc_model.py           ← ncps CfC cell definition, tau modulation
+      │                             forward pass, 4-element input config
+      └── population_prior.pt    ← Pre-trained synthetic CfC checkpoint
+                                    (4-element input, 32-unit hidden state)
+
+─────────────────────────────────────────────────────────────────────
+WEBSOCKET HANDLER — session_ws.py — DETAILED LOGIC
+─────────────────────────────────────────────────────────────────────
+
+On WS connect:
+  → Authenticate JWT from query param
+  → Load session record from DB
+  → Load cfc_hidden_state_blob from users table
+  → Initialize tick state:
+       current_tension_pose = None
+       current_glove_vector = None
+       current_suppression_index = None
+       current_merged_tension = None
+       inference_lock = asyncio.Lock()  ← prevents parallel Agent A calls
+
+Message dispatch loop (async):
+
+  CASE "tension_pose":
+    current_tension_pose = mean(values)
+    await db.insert_tension_tick(session_id, values, mean)
+    IF current_glove_vector is not None:
+      → call tension_service.compute_merge_and_suppression()
+
+  CASE "tension_glove":
+    current_glove_vector = {hrv, fidget, clench, composite, bpm, sdnn}
+    await db.insert_glove_tick(session_id, current_glove_vector,
+                               tension_pose_concurrent=current_tension_pose)
+    IF current_tension_pose is not None:
+      → call tension_service.compute_merge_and_suppression()
+
+  CASE "audio_chunk":
+    → await whisper_service.transcribe(audio_bytes) → transcript
+    → await ws.send_json({type:"transcript_ack", transcript})
+    IF transcript is not None and len(transcript) > 5:
+      → SAFETY GATE (runs FIRST, no exceptions)
+      → If gate passes: await run_inference_pipeline(transcript)
+
+─────────────────────────────────────────────────────────────────────
+TENSION SERVICE — tension_service.py
+─────────────────────────────────────────────────────────────────────
+
+compute_merge_and_suppression(pose, glove):
+
+  merged_tension = 0.5 × pose + 0.5 × glove.composite
+  suppression_index = glove.composite - pose
+
+  IF glove_connected = FALSE:
+    merged_tension = pose
+    suppression_index = None
+
+  Suppression event detection:
+    IF glove.fidget < THRESH_FIDGET_LOW (0.25)
+    AND glove.clench > THRESH_CLENCH_HIGH (0.70)
+    AND glove.hrv > THRESH_HRV_HIGH (0.65)
+    AND pose < THRESH_POSE_LOW (0.40):
+      → log session_event: event_type='suppression_event'
+      → ws.send_json({type:"suppression_event", ...})
+      → sessions.suppression_events_count += 1
+
+  Returns: {merged_tension, suppression_index}
+
+─────────────────────────────────────────────────────────────────────
+SAFETY GATE — safety_gate.py
+─────────────────────────────────────────────────────────────────────
+
+run_safety_checks(transcript_window, delta2_R, suppression_index):
+  (transcript_window = last 3 transcript segments concatenated)
+
+  All 3 checks run concurrently (asyncio.gather). Total < 200ms.
+
+  CHECK A — Lexical:
+    Build negation-aware context:
+      negation_words = {"not", "don't", "never", "no", "won't", "can't"}
+      For each crisis_keyword in CRISIS_LEXICON:
+        Scan 5-word window before keyword for negation words
+        If found: skip this match (negated)
+        If not found: LEXICAL_FLAG = True, break
+    CRISIS_LEXICON covers: self-harm, suicide ideation, hopelessness,
+      harm to others, disappearance, extreme despair phrases.
+
+  CHECK B — Trajectory:
+    IF delta2_R is not None AND delta2_R < CRISIS_D2R_THRESHOLD (-0.15):
+      TRAJECTORY_FLAG = True
+
+  CHECK C — Suppression Co-occurrence:
+    IF LEXICAL_FLAG = True AND suppression_index > SUPPRESSION_CRISIS_THRESH (0.50):
+      suppression_context = {
+        suppression_index, clench_score, hrv_tension, fidget_score
+      }
+      trigger_type = 'lexical_with_suppression'
+      (Does NOT independently trigger override)
+
+  DECISION:
+    IF LEXICAL_FLAG OR TRAJECTORY_FLAG:
+      → determine trigger label
+      → suppression_active = (suppression_index > 0.50)
+      → await ws.send_json({type:"CRISIS_OVERRIDE", ...})
+      → create crisis_events record
+      → schedule Twilio SMS (3-second delay, cancellable)
+      → RETURN: CRISIS_TRIGGERED
+
+    ELSE:
+      → RETURN: CLEAR (proceed to inference pipeline)
+
+─────────────────────────────────────────────────────────────────────
+INFERENCE PIPELINE — run_inference_pipeline()
+─────────────────────────────────────────────────────────────────────
+
+Called only when safety gate returns CLEAR.
+
+STEP 1 — Agent A (Cognitive Distortion Classifier):
+  await agent_a_service.classify(
+    transcript=transcript_segment,
+    merged_tension=current_merged_tension,
+    suppression_index=current_suppression_index
+  )
+
+  Prompt structure:
+    System: "You are a CBT cognitive distortion classifier.
+             Output ONLY valid JSON. No other text."
+    User:   "The user expressed: '[transcript]'.
+             Physical tension (merged pose + physiology): [value].
+             Suppression index (physio - pose): [value].
+             A high suppression index suggests withheld emotional expression.
+             Classify the cognitive distortion present.
+             Output JSON: {primary_distortion, severity, evidence_quote,
+                           confidence, secondary_distortion}"
+  Few-shot: 10 examples covering all 12 CBT distortion types.
+
+  Validation: JSON parsed, schema validated (Pydantic).
+              If validation fails: retry once. If fails twice: skip.
+
+  DB COMMIT: session_events record created with distortion fields.
+             This is the EPISTEMIC BARRIER.
+             Agent B receives NOTHING until this commit completes.
+
+  WebSocket: send {type:"distortion", primary, severity, evidence}
+
+STEP 2 — Agent B (Socratic Generator):
+  Receives: ONLY the committed Agent A JSON from DB.
+  Does NOT receive: transcript, merged_tension, suppression_index.
+
+  await agent_b_service.generate(
+    primary_distortion=committed_record.distortion_type,
+    severity=committed_record.severity,
+    evidence_quote=committed_record.evidence_quote
+  )
+
+  Prompt structure:
+    System: "You are a CBT therapist using Socratic questioning.
+             Ask one gentle, open-ended question that challenges
+             the distortion without confrontation. One sentence only."
+    User:   "The patient showed [distortion_type] (severity: [value]).
+             Evidence: '[evidence_quote]'.
+             Generate a Socratic question."
+
+  Output: single question string (no JSON, just text).
+  DB: socratic_question written to same session_events record.
+
+STEP 3 — TTS (Text-to-Speech):
+  await tts_service.synthesize(question_text)
+  → ElevenLabs API call (demo) OR Coqui TTS subprocess (prod)
+  → Returns: base64-encoded audio
+  → WebSocket: send {type:"question", text, audio_b64}
+
+STEP 4 — CfC Inference:
+  await cfc_service.forward(
+    distortion_severity=committed_record.severity,
+    merged_tension=current_merged_tension,
+    session_gap_hours=hours_since_last_session,
+    suppression_index=current_suppression_index
+  )
+  → Returns: resilience_score, updated_hidden_state
+
+  TAU MODULATION in cfc_model.py forward():
+    IF suppression_index > 0.40:
+      tau_modulator = composite_glove_tension
+      (glove is the truthful channel; pose is underrepresenting)
+    ELSE:
+      tau_modulator = merged_tension
+    tau = base_tau × (1 - CFC_TAU_SCALE_FACTOR × tau_modulator)
+
+  DERIVATIVES:
+    dR = (R_current - R_prev) / session_gap_hours
+    d2R = (dR_current - dR_prev) / session_gap_hours
+    (Stored to cfc_trajectory_log and sessions table)
+
+  WebSocket: send {type:"cfc_update", resilience_score, delta_R,
+                   delta2_R, suppression_index}
+
+─────────────────────────────────────────────────────────────────────
+WHISPER SERVICE — whisper_service.py
+─────────────────────────────────────────────────────────────────────
+
+  Subprocess model: whisper tiny or base (configured in config.py)
+  Input: binary audio bytes (WebSocket binary frame)
+  Process:
+    → Write bytes to temp file (/tmp/crn_chunk_{session_id}.wav)
+    → asyncio.create_subprocess_exec("whisper", temp_file,
+        "--model", WHISPER_MODEL, "--output_format", "txt",
+        "--language", "en")
+    → await proc.communicate()
+    → Read output .txt file → return transcript string
+    → Delete temp files
+  Latency: <3 seconds on CPU (tiny model), <5 seconds (base)
+  Raw audio: temp files deleted immediately after transcript extracted.
+             Raw audio is NEVER persisted to database.
+
+─────────────────────────────────────────────────────────────────────
+CfC SERVICE — cfc_service.py + cfc_model.py
+─────────────────────────────────────────────────────────────────────
+
+  cfc_model.py:
+    from ncps.torch import CfC
+    model = CfC(
+      input_size=4,          ← [distortion_sev, merged_tension,
+      units=32,                  session_gap_hours, suppression_index]
+      output_size=1,
+      return_sequences=False
+    )
+
+    forward(x, h_state, tau_modulator):
+      → Standard CfC ODE solve with modified tau
+      → Output: resilience_score (sigmoid-scaled to [0,1])
+      → New hidden state h
+
+  cfc_service.py:
+    load_state(user_id):
+      → Query users.cfc_hidden_state_blob
+      → If NULL: load population_prior.pt
+      → torch.load(blob) → h_state tensor [1, 32]
+
+    forward(distortion_severity, merged_tension,
+            session_gap_hours, suppression_index):
+      → Build input tensor [1, 4]
+      → Determine tau_modulator (suppression routing logic)
+      → model.forward(x, h_state, tau_modulator)
+      → Returns: resilience_score, new_h_state
+
+    save_state(user_id, h_state):
+      → torch.save(h_state) → bytes
+      → UPDATE users SET cfc_hidden_state_blob = bytes
+        WHERE id = user_id
+
+    compute_derivatives(resilience_score, user_id):
+      → Load last 2 cfc_trajectory_log entries for user
+      → dR/dt = (R_current - R_prev) / session_gap_hours
+      → d²R/dt² = (dR_current - dR_prev) / session_gap_hours
+      → Returns: delta_R, delta2_R
+
+─────────────────────────────────────────────────────────────────────
+PDF SERVICE — pdf_service.py
+─────────────────────────────────────────────────────────────────────
+
+  generate_clinical_pdf(user_id, from_date, to_date):
+    Queries:
+      → sessions WHERE user_id AND started_at BETWEEN from AND to
+      → session_events WHERE session_id IN sessions
+      → cfc_trajectory_log WHERE user_id
+      → crisis_events WHERE user_id
+      → Suppression events (event_type='suppression_event')
+
+    Page 1 — Executive Summary:
+      ReportLab Table: Name, period, session count, glove enrollment
+      Key metrics: avg distortion severity, avg suppression index,
+                   suppression event count, crisis event count
+      Trajectory summary text (improving/stable/declining)
+
+    Page 2 — Session Heatmap:
+      ReportLab grid: sessions × distortion types
+      Color: red (high severity) → green (low severity)
+      Extra column: avg_suppression_index per session
+
+    Page 3 — Evidence Quotes:
+      For each session_event with event_type='distortion':
+        Show: session date, distortion type, severity,
+              evidence_quote (verbatim), socratic_question
+      For each session_event with event_type='suppression_event':
+        Show: session date, suppression_index,
+              clench_score, hrv_tension, fidget_score,
+              concurrent transcript (if utterance active)
+      Footer: "Suppression events are cross-modal physiological
+               observations. Not clinical diagnostic signals."
+
+    Page 4 — Trajectory Graph:
+      ReportLab Drawing: resilience_score over time (line graph)
+      Secondary line: dR/dt trendline
+      Orange markers: suppression event timestamps
+      Red markers: crisis event timestamps
+
+    Returns: BytesIO PDF buffer → streamed as response
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LAYER 4 — STORAGE (Database Schema)
+Every table. Every column. What writes to it and when.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+DATABASE: SQLite (dev) / Supabase PostgreSQL (prod)
+ORM: SQLAlchemy 2.0 async
+
+TABLE: users
+  Written by: POST /session/start (session count, last_session_at),
+              POST /session/end (cfc_hidden_state_blob, last_session_at),
+              Auth registration (all other fields)
+  Read by: session_ws.py (load CfC state, emergency contact),
+           clinician.py (patient summary),
+           export.py (glove_enrolled status)
+
+  Column                   Type         Notes
+  id                       UUID PK
+  supabase_auth_id         TEXT UNIQUE
+  name                     TEXT
+  email                    TEXT UNIQUE
+  role                     TEXT         'patient' | 'clinician' | 'admin'
+  emergency_contact_name   TEXT
+  emergency_contact_phone  TEXT         E.164 format for Twilio
+  emergency_contact_relation TEXT
+  consent_clinician_access BOOLEAN      FALSE until patient grants
+  cfc_hidden_state_blob    BYTEA        torch.save of 32-unit hidden state
+  cfc_session_count        INTEGER      incremented each session
+  last_session_at          TIMESTAMPTZ
+  population_prior_applied BOOLEAN      flips to FALSE after session 5
+  glove_enrolled           BOOLEAN      TRUE after first gloved session
+  created_at, updated_at   TIMESTAMPTZ
+
+TABLE: clinician_patient_links
+  Written by: clinician portal (link/unlink patient)
+  Read by: clinician.py (which patients this clinician can view)
+
+  Column         Type      Notes
+  id             UUID PK
+  clinician_id   UUID FK → users.id
+  patient_id     UUID FK → users.id
+  linked_at      TIMESTAMPTZ
+  active         BOOLEAN
+
+TABLE: sessions
+  Written by: POST /session/start (creates record),
+              tension_service.py (avg_tension_pose, glove fields),
+              POST /session/end (all averages, CfC fields, reflection)
+  Read by: journal.py, export.py, clinician.py, cfc_service.py
+
+  Column                    Type    Written when
+  id                        UUID PK
+  user_id                   UUID FK
+  session_type              TEXT    on start
+  started_at                TIMESTAMPTZ  on start
+  ended_at                  TIMESTAMPTZ  on end
+  duration_seconds          INTEGER  on end
+  avg_tension_pose          FLOAT   on end (mean of all tension_ticks)
+  glove_connected           BOOLEAN on start
+  avg_glove_tension         FLOAT   on end
+  avg_hrv_tension           FLOAT   on end
+  avg_clench_score          FLOAT   on end
+  avg_fidget_score          FLOAT   on end
+  avg_bpm                   FLOAT   on end
+  avg_sdnn                  FLOAT   on end
+  avg_merged_tension        FLOAT   on end
+  avg_suppression_index     FLOAT   on end
+  suppression_events_count  INTEGER incremented each event in session
+  primary_distortion        TEXT    on end (most frequent)
+  distortion_severity       FLOAT   on end (mean)
+  cfc_input_vector          JSONB   last tick CfC input
+  cfc_output                FLOAT   last resilience_score
+  delta_R                   FLOAT   on end
+  delta2_R                  FLOAT   on end
+  is_baseline_period        BOOLEAN first 5 sessions
+  crisis_triggered          BOOLEAN updated if CRISIS_OVERRIDE fires
+  user_reflection           TEXT    from POST /session/end body
+  session_metadata          JSONB   {browser_ua, whisper_model, ...}
+
+TABLE: session_events
+  Written by: inference pipeline (each audio chunk → one event)
+  One record per utterance-distortion-response cycle.
+  Also: one record per suppression_event.
+  Read by: export.py (Page 3 evidence quotes), clinician.py
+
+  Column                     Type    Source
+  id                         UUID PK
+  session_id, user_id        UUID FK
+  timestamp                  TIMESTAMPTZ
+  event_type                 TEXT    'utterance'|'distortion'|'crisis_flag'
+                                     |'tension_spike'|'socratic_question'
+                                     |'suppression_event'
+  transcript                 TEXT    Whisper output
+  utterance_duration_ms      INTEGER MediaRecorder chunk duration
+  distortion_type            TEXT    Agent A primary_distortion
+  severity                   FLOAT   Agent A severity
+  confidence                 FLOAT   Agent A confidence
+  evidence_quote             TEXT    Agent A verbatim substring
+  secondary_distortion       TEXT    Agent A secondary (nullable)
+  classification_status      TEXT    'confirmed'|'uncertain'|'failed'
+  socratic_question          TEXT    Agent B output
+  tension_pose_at_event      FLOAT   current_tension_pose at inference time
+  glove_tension_at_event     FLOAT   composite at inference time
+  hrv_tension_at_event       FLOAT
+  clench_score_at_event      FLOAT
+  fidget_score_at_event      FLOAT
+  suppression_index_at_event FLOAT
+  safety_gate_check          TEXT    'passed'|'lexical_flag'
+                                     |'trajectory_flag'
+                                     |'lexical_with_suppression'
+
+TABLE: tension_ticks
+  Written by: session_ws.py on every "tension_pose" WS message
+  One row per 1000ms WebSocket tick (pose channel only)
+
+  Column          Type     Notes
+  id              UUID PK
+  session_id      UUID FK
+  user_id         UUID FK
+  tick_at         TIMESTAMPTZ
+  tension_values  FLOAT[]  last 5 tension_pose values
+  mean_tension    FLOAT    mean of tension_values
+
+TABLE: glove_ticks     ← NEW in v2.0
+  Written by: tension_service.py on every "tension_glove" WS message
+  One row per 1000ms WebSocket tick (glove channel only)
+
+  Column                    Type     Notes
+  id                        UUID PK
+  session_id, user_id       UUID FK
+  tick_at                   TIMESTAMPTZ
+  hrv_tension               FLOAT
+  fidget_score              FLOAT
+  clench_score              FLOAT
+  composite_glove_tension   FLOAT
+  bpm                       INTEGER
+  sdnn                      FLOAT    ms
+  tension_pose_concurrent   FLOAT    pose value at same tick
+  suppression_index_at_tick FLOAT    composite - pose
+
+TABLE: crisis_events
+  Written by: safety_gate.py when CRISIS_OVERRIDE fires
+  Read by: clinician.py, export.py
+
+  Column                       Type    Notes
+  id                           UUID PK
+  user_id, session_id          UUID FK
+  triggered_at                 TIMESTAMPTZ
+  trigger_type                 TEXT    'lexical'|'trajectory'|'both'
+                                       |'lexical_with_suppression'
+  trigger_detail               JSONB   transcript context + suppression ctx
+  suppression_index_at_trigger FLOAT   nullable
+  suppression_active_at_trigger BOOLEAN
+  twilio_sid                   TEXT    Twilio message SID
+  twilio_sent_at               TIMESTAMPTZ
+  cancelled                    BOOLEAN TRUE if user clicked "I'm okay"
+  cancelled_at                 TIMESTAMPTZ
+  resolved_at                  TIMESTAMPTZ
+
+TABLE: cfc_trajectory_log
+  Written by: cfc_service.py after each session's CfC forward pass
+  One row per session (longitudinal resilience history)
+  Read by: export.py (Page 4 graph), safety_gate.py (Check B)
+
+  Column             Type    Notes
+  id                 UUID PK
+  user_id, session_id UUID FK
+  logged_at          TIMESTAMPTZ
+  resilience_score   FLOAT
+  delta_R            FLOAT   dR/dt
+  delta2_R           FLOAT   d²R/dt²
+  session_gap_hours  FLOAT
+  input_vector       JSONB   [dist_sev, merged_tension, gap, suppression]
+  suppression_index  FLOAT   denormalized for fast queries
+  is_baseline        BOOLEAN
+
+TABLE: pattern_summaries
+  Written by: POST /session/end (async background task)
+  Aggregated per user over rolling 30-day window
+  Read by: journal.py, clinician.py
+
+  Column                  Type   Notes
+  id                      UUID PK
+  user_id                 UUID FK
+  computed_at             TIMESTAMPTZ
+  top_distortions         JSONB  [{type, count, avg_severity}]
+  avg_resilience_score    FLOAT
+  trajectory_direction    TEXT   'improving'|'stable'|'declining'
+  avg_suppression_index   FLOAT
+  suppression_event_count INTEGER
+  sessions_analyzed       INTEGER
+
+TABLE: clinical_reports
+  Written by: export.py each time a PDF is generated
+  Audit log only. Does not store PDF content.
+
+  Column         Type   Notes
+  id             UUID PK
+  clinician_id   UUID FK
+  patient_id     UUID FK
+  generated_at   TIMESTAMPTZ
+  from_date      DATE
+  to_date        DATE
+  sessions_count INTEGER
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LAYER 5 — OUTPUT
+What the system produces that users and clinicians actually receive.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+OUTPUT A — SESSION AUDIO (patient, real-time)
+  Source: tts_service.py → WebSocket → browser AudioContext
+  Content: AI's Socratic questions, spoken in warm voice
+  Format: base64 audio, decoded and played immediately
+  Data flow: Agent B question → TTS → b64 → WS → AudioContext.decodeAudioData
+
+OUTPUT B — AMBIENT GLOW (patient, real-time)
+  Source: AudioContext mic RMS / TTS playback RMS
+  Content: Pulsing glow ring around UI center
+  Encoding: CSS --glow-radius, --glow-color updated at 60fps
+  Meaning: Blue = AI speaking. Amber = user speaking.
+
+OUTPUT C — POST-SESSION JOURNAL (patient, after session)
+  Source: GET /journal/{user_id}
+  Content:
+    - Session card list: date, duration, primary distortion, suppression count
+    - Resilience trajectory graph (recharts LineChart)
+    - Suppression index over time graph
+    - Per-session BPM range and SDNN
+    - Pattern summary: top distortions over 30 days
+  Privacy: patient sees ONLY their own data (RLS)
+
+OUTPUT D — CRISIS SMS (emergency contact, during crisis)
+  Source: twilio_service.py → Twilio API → recipient's phone
+  Trigger: safety gate Check A or B fires, 3s cancel window passes
+  Content template:
+    "[Name]'s CRN app has flagged a potential distress event.
+     Distress trend over last [N] sessions: [direction].
+     [If suppression_active:] Physiological suppression indicators
+     were also active during this alert.
+     Please reach out to them. This is an automated alert."
+  Data egress: The ONLY data leaving the device (outside of API auth)
+
+OUTPUT E — CLINICIAN DASHBOARD (clinician, web portal)
+  Source: GET /clinician/patient/{user_id}/summary
+  Content:
+    - Latest resilience trend (improving/stable/declining)
+    - Top distortion types with frequency and avg severity
+    - Crisis log (dates, triggers, suppression context)
+    - Last N sessions with suppression breakdown
+    - Suppression summary: avg_index, event_count, sessions_with_suppression
+
+OUTPUT F — CLINICAL PDF (clinician, ReportLab)
+  Source: GET /export/clinical?user_id=&from=&to=
+  Auth: clinician role + patient consent
+  Content:
+    Page 1: Executive summary with glove status + suppression metrics
+    Page 2: Session heatmap (distortion × session, + suppression column)
+    Page 3: Evidence quotes + suppression events with physiological breakdown
+    Page 4: Trajectory graph with suppression markers + crisis events
+  Format: PDF binary stream
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SESSION TIMELINE — ONE COMPLETE TICK-BY-TICK SESSION
+Showing exactly what happens, in what order, across all components.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+T=0s — USER OPENS SESSION PAGE
+  → React mounts /session/start
+  → "Connect Glove" button shown
+  → User clicks → Chrome serial.requestPort() dialog
+  → Port opens at 9600 baud → Web Serial reader starts in Worker B
+  → React calls POST /session/start {user_id, glove_connected:true}
+  → FastAPI:
+       creates sessions row (glove_connected=TRUE)
+       loads cfc_hidden_state_blob for user
+       generates TTS greeting: "Hey Arjun. How did your day go?"
+  → Response: {session_id, greeting_audio_b64, websocket_token}
+  → Browser decodes b64 → AudioContext.decodeAudioData → plays greeting
+  → WebSocket opens at WS /session/stream?token=...
+  → MediaPipe WASM loads in Worker A, webcam starts
+  → AudioContext starts: mic RMS → ambient glow animating
+  → 30-second baseline calibration phase:
+       Arduino emits: "CALIBRATE,512,498,505,521\n"
+       Worker B stores baseline ADC values for all 4 flex sensors
+       Subsequent flex readings normalized against these baselines
+
+T=0s–30s — CALIBRATION PHASE (silent to user)
+  → Arduino emitting calibrate line, then switching to CSV emit
+  → Worker B: sets calibration_complete = TRUE
+  → Worker A: computing tension_pose from webcam landmarks
+  → Both Workers: NOT yet sending to WebSocket (calibration window)
+
+T=30s — ACTIVE SESSION STARTS (user begins speaking)
+
+T=31s — FIRST POSE TICK
+  → Worker A: computes tension_pose = 0.32 (from 5 batched values)
+  → Main thread: WebSocket.send({type:"tension_pose", values:[...]})
+  → FastAPI session_ws.py receives:
+       current_tension_pose = 0.32
+       INSERT tension_ticks (session_id, values, mean=0.32)
+       (No glove vector yet → skip tension merge)
+
+T=31s — FIRST GLOVE TICK (parallel, same second)
+  → Arduino has been emitting CSVs since T=30s
+  → Worker B batches 5 composites: mean = 0.61
+  → Main thread: WebSocket.send({type:"tension_glove",
+                   hrv:0.65, fidget:0.12, clench:0.78,
+                   composite:0.61, bpm:84, sdnn:32})
+  → FastAPI session_ws.py receives:
+       current_glove_vector = {hrv:0.65, fidget:0.12, clench:0.78,
+                                composite:0.61, bpm:84, sdnn:32}
+       INSERT glove_ticks (tension_pose_concurrent=0.32)
+       CALL tension_service.compute_merge_and_suppression(0.32, glove):
+         merged_tension = 0.5×0.32 + 0.5×0.61 = 0.465
+         suppression_index = 0.61 - 0.32 = 0.29
+
+       SUPPRESSION CHECK:
+         fidget=0.12 < 0.25 ✓
+         clench=0.78 > 0.70 ✓
+         hrv=0.65 ≥ 0.65 ✓
+         pose=0.32 < 0.40 ✓
+         ALL CONDITIONS MET → SUPPRESSION EVENT
+
+       INSERT session_events (event_type='suppression_event',
+                               suppression_index=0.29, ...)
+       UPDATE sessions SET suppression_events_count += 1
+       WebSocket.send({type:"suppression_event", suppression_index:0.29,
+                       clench:0.78, hrv:0.65, fidget:0.12})
+       → Browser receives: subtle UI indicator (post-session only)
+
+T=35s — FIRST AUDIO CHUNK ARRIVES
+  → MediaRecorder chunks 5s of audio → WebSocket binary frame
+  → FastAPI session_ws.py receives audio_chunk:
+       CALL whisper_service.transcribe(audio_bytes)
+       → Spawn subprocess: whisper /tmp/crn_chunk_xxx.wav
+       → Await ~2.5 seconds
+       → transcript = "I just feel like I always mess everything up."
+       DELETE temp files
+  → WebSocket.send({type:"transcript_ack",
+                    transcript:"I just feel like I always mess everything up."})
+  → Browser: transcript displayed in session UI
+
+T=37.5s — SAFETY GATE RUNS (parallel with transcript ack)
+  → safety_gate.run_safety_checks(
+       transcript_window = [last 3 transcripts],
+       delta2_R = None (first session tick),
+       suppression_index = 0.29
+    )
+  → Check A: scan for crisis keywords → none found → CLEAR
+  → Check B: delta2_R is None → CLEAR
+  → Check C: Check A not flagged → skip
+  → RESULT: CLEAR → proceed to inference pipeline
+
+T=37.5s — AGENT A INFERENCE STARTS
+  → agent_a_service.classify(
+       transcript = "I just feel like I always mess everything up.",
+       merged_tension = 0.465,
+       suppression_index = 0.29
+    )
+  → Ollama POST /api/generate (Llama-3-8B, local)
+  → Prompt built with suppression context
+  → Await ~4 seconds
+  → Response parsed: {
+       primary_distortion: "overgeneralization",
+       severity: 0.74,
+       evidence_quote: "I always mess everything up",
+       confidence: 0.88,
+       secondary_distortion: "catastrophizing"
+    }
+  → INSERT session_events (event_type='distortion', all Agent A fields)
+  → THIS IS THE EPISTEMIC BARRIER — commit to DB before Agent B starts
+  → WebSocket.send({type:"distortion", primary:"overgeneralization",
+                    severity:0.74, evidence:"I always mess everything up"})
+
+T=41.5s — AGENT B INFERENCE STARTS
+  → Fetches ONLY the committed session_events record from DB
+  → agent_b_service.generate(
+       primary_distortion = "overgeneralization",
+       severity = 0.74,
+       evidence_quote = "I always mess everything up"
+    )
+  → Ollama POST /api/generate (Llama-3-8B, second call)
+  → Prompt: generate Socratic question from distortion only
+  → Await ~3 seconds
+  → Response: "Can you think of a specific time recently where
+               things went differently than you expected?"
+  → UPDATE session_events SET socratic_question = above
+
+T=44.5s — TTS SYNTHESIS
+  → tts_service.synthesize("Can you think of a specific time recently...")
+  → ElevenLabs API call OR Coqui TTS subprocess
+  → Await ~1 second
+  → Returns: base64 audio
+  → WebSocket.send({type:"question",
+                    text:"Can you think of...",
+                    audio_b64: "..."})
+  → Browser: AudioContext.decodeAudioData → plays question
+  → Ambient glow switches to blue (#4A90D9) during TTS playback
+  → Ambient glow switches to amber (#F5A623) when user responds
+
+T=44.5s — CfC INFERENCE (parallel with TTS)
+  → cfc_service.forward(
+       distortion_severity = 0.74,
+       merged_tension = 0.465,
+       session_gap_hours = 18.5,
+       suppression_index = 0.29
+    )
+  → TAU ROUTING: suppression_index=0.29 < 0.40 → use merged_tension
+  → tau = base_tau × (1 - 0.3 × 0.465)
+  → CfC ODE forward → resilience_score = 0.61, new h_state
+  → dR = (0.61 - 0.64) / 18.5 = -0.0016/hr (slight decline)
+  → d²R = cannot compute yet (need 2 sessions minimum)
+  → INSERT cfc_trajectory_log
+  → WebSocket.send({type:"cfc_update", resilience_score:0.61,
+                    delta_R:-0.0016, delta2_R:null, suppression_index:0.29})
+
+... (cycle repeats every ~5 seconds for each audio chunk) ...
+
+T=600s — USER ENDS SESSION
+  → User clicks "End Session" → POST /session/end {session_id, reflection_text}
+  → FastAPI:
+       Compute session averages from tension_ticks + glove_ticks
+       avg_tension_pose = mean(tension_ticks.mean_tension)
+       avg_glove_tension = mean(glove_ticks.composite_glove_tension)
+       avg_merged_tension = 0.5 × avg_tension_pose + 0.5 × avg_glove_tension
+       avg_suppression_index = mean(glove_ticks.suppression_index_at_tick)
+       primary_distortion = mode(session_events.distortion_type)
+
+       Save CfC hidden state:
+         UPDATE users SET cfc_hidden_state_blob = torch.save(h_state)
+         UPDATE users SET cfc_session_count += 1
+
+       Compute derivatives (now have N sessions):
+         dR/dt and d²R/dt² stored to sessions table
+
+       UPDATE sessions (all avg fields, ended_at, duration_seconds)
+       Background task: recompute pattern_summaries for user
+  → Response: {session_summary, next_session_reminder}
+  → Browser: routes to /journal, shows updated trajectory graph
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CRISIS OVERRIDE TIMELINE — What happens when safety gate fires
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+T=0ms — Whisper transcribes: "I don't want to be here anymore."
+T=0ms — Safety gate starts (concurrent checks):
+  Check A: scan last 3 segments. "want to be here anymore" →
+           No negation word before "want" in 5-word window →
+           LEXICAL_FLAG = True
+  Check B: delta2_R = -0.21/hr² < -0.15 threshold →
+           TRAJECTORY_FLAG = True
+  Check C: LEXICAL_FLAG=True AND suppression_index=0.63 > 0.50 →
+           suppression_context logged
+           trigger_type = 'lexical_with_suppression'
+
+T=~50ms — CRISIS_OVERRIDE fires:
+  → Kill any pending Ollama subprocess (sigkill)
+  → WebSocket.send({
+       type: "CRISIS_OVERRIDE",
+       trigger: "both",  ← both lexical AND trajectory
+       suppression_active: true,
+       suppression_index: 0.63
+    })
+
+T=~70ms — Browser receives CRISIS_OVERRIDE:
+  → useSession.ts detects message type
+  → React router.push('/emergency') immediately
+  → EmergencyMode.tsx renders:
+       Full-screen calm interface
+       3-second countdown ring animation
+       Large "I'm okay" button
+       Emergency helplines (iCall: 9152987821, Vandrevala: 1860-2662-345)
+       All rendered as tel: href links (tap-to-call)
+
+T=~70ms → T=3070ms — CANCEL WINDOW:
+  IF user clicks "I'm okay":
+    → POST /emergency/cancel {session_id, reason:"user_cancelled"}
+    → twilio_service.cancel_scheduled() (if Twilio message not yet sent)
+    → Session flagged crisis_triggered=FALSE (false positive)
+    → Returns to journal view (session ended)
+
+T=3070ms — IF NOT CANCELLED:
+  → twilio_service.send_sms(
+       to: users.emergency_contact_phone,
+       body: "Arjun's CRN app has flagged a potential distress event.
+              Distress trend over last 4 sessions: declining.
+              Physiological suppression indicators were also active
+              during this alert. Please reach out to them.
+              This is an automated alert."
+    )
+  → INSERT crisis_events (all fields, twilio_sid, triggered_at)
+  → SMS delivered: <30 seconds (Twilio SLA)
+  → Session marked crisis_triggered=TRUE
+  → System does NOT re-enter normal mode
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+COMPLETE COMPONENT DIRECTORY
+Every file in the project. What it does. What it talks to.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FRONTEND (src/)
+
+  src/main.tsx
+    Entry point. React 18 root. Supabase client init.
+
+  src/App.tsx
+    Router config. Route definitions. Auth guard (redirects /login if no JWT).
+
+  src/hooks/
+    useGlove.ts         Web Serial lifecycle, CSV parse, glove_tension_vector
+    usePose.ts          MediaPipe WASM worker, tension_pose computation
+    useAudio.ts         MediaRecorder 5s chunks, AudioContext RMS
+    useSession.ts       WebSocket lifecycle, server message dispatch
+    useCrisisGuard.ts   Listens for CRISIS_OVERRIDE, triggers route change
+
+  src/pages/
+    Login.tsx           Supabase Auth UI (email/password)
+    SessionStart.tsx    "Connect Glove" button, session type selector,
+                        calls POST /session/start
+    SessionActive.tsx   Live check-in: ambient glow, transcript display,
+                        question display, "End Session" button
+    Emergency.tsx       Full-screen crisis UI: countdown, helplines,
+                        "I'm okay" cancel button
+    Journal.tsx         Session list, trajectory graph, suppression timeline
+    JournalSession.tsx  Single session: events, distortions, suppression
+    Clinician.tsx       Patient list (clinician role only)
+    ClinicianPatient.tsx Patient detail, suppression summary, PDF export btn
+
+  src/components/
+    AmbientGlow.tsx     Animated glow ring (CSS vars, AudioContext RMS)
+    TrajectoryChart.tsx Recharts LineChart for resilience score
+    SuppressionChart.tsx Recharts AreaChart for suppression_index timeline
+    SessionCard.tsx     Session summary card (date, distortion, suppression)
+    DistortionBadge.tsx Color-coded distortion type badge
+    GloveStatus.tsx     Connection indicator (connected / fallback)
+    HelplineLinks.tsx   Emergency helplines with tel: links
+
+  src/lib/
+    supabase.ts         Supabase client singleton
+    websocket.ts        WebSocket wrapper (reconnect logic, message typing)
+    mediapipe-worker.ts Worker script: MediaPipe WASM loader + landmark loop
+    serial-worker.ts    Worker script: Web Serial reader + CSV parser
+
+BACKEND (backend/)
+
+  main.py              FastAPI app init. CORS. Router registration. Lifespan.
+  config.py            All thresholds and env vars:
+                         WHISPER_MODEL, OLLAMA_MODEL, OLLAMA_URL,
+                         TTS_PROVIDER, ELEVENLABS_API_KEY,
+                         SUPABASE_URL, SUPABASE_SERVICE_KEY,
+                         TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN,
+                         TWILIO_FROM_NUMBER,
+                         CRISIS_D2R_THRESHOLD (-0.15),
+                         SUPPRESSION_CRISIS_THRESH (0.50),
+                         THRESH_FIDGET_LOW (0.25),
+                         THRESH_CLENCH_HIGH (0.70),
+                         THRESH_HRV_HIGH (0.65),
+                         THRESH_POSE_LOW (0.40),
+                         CFC_TAU_SCALE_FACTOR (0.30),
+                         CANCEL_WINDOW_SECONDS (3)
+  database.py          SQLAlchemy async engine, session factory, Base.
+  models.py            All ORM models (users, sessions, session_events,
+                         tension_ticks, glove_ticks, crisis_events,
+                         cfc_trajectory_log, pattern_summaries,
+                         clinical_reports, clinician_patient_links)
+  schemas.py           Pydantic models for all API I/O and WS messages:
+                         SessionStartRequest, SessionStartResponse,
+                         TensionPoseMessage, TensionGloveMessage,
+                         AudioChunkMessage, TranscriptAckMessage,
+                         DistortionMessage, QuestionMessage,
+                         SuppressionEventMessage, CfcUpdateMessage,
+                         CrisisOverrideMessage, SessionEndRequest,
+                         JournalResponse, ClinicalSummaryResponse
+
+  routers/
+    session.py         POST /session/start, POST /session/end
+    journal.py         GET /journal/{user_id}
+    export.py          GET /export/clinical (PDF stream)
+    clinician.py       GET /clinician/patient/{user_id}/summary
+    emergency.py       POST /emergency/cancel
+
+  websocket/
+    session_ws.py      WS /session/stream. Auth. Message dispatch.
+                       Orchestrates all per-tick inference.
+                       Holds: current_tension_pose, current_glove_vector,
+                       current_merged_tension, current_suppression_index.
+
+  services/
+    tension_service.py    merge + suppression_index + event detection
+    whisper_service.py    subprocess spawn, temp file write/delete, transcript
+    agent_a_service.py    prompt build, Ollama call, JSON validation, DB commit
+    agent_b_service.py    DB fetch of Agent A output, prompt build, Ollama call
+    tts_service.py        ElevenLabs API / Coqui TTS subprocess, b64 output
+    cfc_service.py        State load/save, forward pass, derivative compute
+    safety_gate.py        Checks A+B+C, CRISIS_OVERRIDE, Twilio schedule
+    pdf_service.py        ReportLab 4-page PDF generation
+    twilio_service.py     Twilio SMS send + cancel window logic
+
+  ml/
+    cfc_model.py          ncps CfC cell, tau modulation forward pass
+    population_prior.pt   Pre-trained 4-element / 32-unit checkpoint
+    train_synthetic.py    Synthetic pre-training script (run once, offline)
+
+HARDWARE (arduino/)
+
+  crn_glove_firmware.ino  Arduino sketch:
+                            MAX30102 I²C init and PPG read
+                            MPU6050 I²C init and accel read
+                            Flex sensor analog read (A0–A3)
+                            SDNN computation (30s rolling NN buffer)
+                            Calibration phase (CALIBRATE CSV line)
+                            Main loop: compute + emit CSV every 200ms
+                            Spike rejection + rolling average filters
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SIGNAL TRANSFORMATION MAP
+How each raw physical signal becomes a stored clinical datum.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+RAW PHYSICAL         FIRMWARE           BROWSER WORKER        FASTAPI             DATABASE
+────────────────────────────────────────────────────────────────────────────────────────────
+
+PPG waveform    →   BPM + SDNN     →   hrv_tension[0,1]  →  composite_glove  →  glove_ticks
+(MAX30102 I²C)      (peak detect        (inverse SDNN         tension_index       .hrv_tension
+                     30s window)         normalize)
+
+Wrist accel XYZ →   RMS 200ms     →   fidget_score[0,1]  →  composite_glove  →  glove_ticks
+(MPU6050 I²C)       window             (normalize vs         tension_index       .fidget_score
+                                        baseline)
+
+Finger bend     →   ADC 0-1023    →   clench_score[0,1]  →  composite_glove  →  glove_ticks
+(Flex sensors       rolling avg         (calibrated            tension_index       .clench_score
+ A0-A3)             spike reject        normalization)
+
+Webcam frames   →   (in browser)  →   tension_pose[0,1]  →  merged_tension   →  tension_ticks
+(getUserMedia)      MediaPipe          (landmark geom          suppression         .mean_tension
+                    WASM 33 pts         weighted sum)           _index
+
+Microphone      →   (in browser)  →   5s binary chunk    →  transcript       →  session_events
+(MediaRecorder)     AudioContext       (WebSocket binary)     (Whisper local)     .transcript
+
+                                                              Agent A output   →  session_events
+                                                              distortion_type     .distortion_type
+                                                              severity            .severity
+                                                              evidence_quote      .evidence_quote
+
+                                                              Agent B output   →  session_events
+                                                              socratic_question   .socratic_question
+
+                                                              CfC forward      →  cfc_trajectory_log
+                                                              resilience_score    .resilience_score
+                                                              delta_R             .delta_R
+                                                              delta2_R            .delta2_R
+
+                                                              merged_tension   →  sessions
+                                                              suppression_index   .avg_merged_tension
+                                                              (session averages)  .avg_suppression_index
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+THRESHOLD AND CONFIGURATION REFERENCE
+Every magic number. Where it lives. What changes if you change it.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Config Key                    Value   Used in             Effect if raised
+─────────────────────────────────────────────────────────────────────────────
+THRESH_FIDGET_LOW             0.25    tension_service     Fewer suppression events detected
+THRESH_CLENCH_HIGH            0.70    tension_service     Fewer suppression events detected
+THRESH_HRV_HIGH               0.65    tension_service     Fewer suppression events detected
+THRESH_POSE_LOW               0.40    tension_service     Fewer suppression events detected
+SUPPRESSION_CRISIS_THRESH     0.50    safety_gate CheckC  Harder to trigger suppression context
+CRISIS_D2R_THRESHOLD         -0.15    safety_gate CheckB  Less sensitive trajectory detection
+CFC_TAU_SCALE_FACTOR          0.30    cfc_model forward   Reduces tau sensitivity to tension
+CANCEL_WINDOW_SECONDS         3       twilio_service      More time to cancel before SMS sends
+WHISPER_MODEL                 tiny    whisper_service     base = slower but more accurate
+OLLAMA_MODEL                  llama3:8b agent_a/b        Can swap to larger model if GPU avail
+GLOVE_SERIAL_BAUD             9600    useGlove.ts         Match Arduino firmware baud rate
+ARDUINO_CSV_INTERVAL_MS       200     firmware            Glove data rate (5 Hz)
+BROWSER_BATCH_INTERVAL_MS     1000    useGlove.ts         WebSocket send rate
+MEDIAPIPE_LANDMARK_COUNT      33      usePose.ts          Fixed by MediaPipe Pose model
+POSE_ROLLING_FRAMES           60      usePose.ts          Min-max normalization window
+CFC_HIDDEN_SIZE               32      cfc_model           Hidden state dimensionality
+CFC_INPUT_SIZE                4       cfc_model           Input vector length
+WHISPER_CHUNK_SECONDS         5       useAudio.ts         Audio chunk size for STT
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+DATA PRIVACY MAP
+For every data type: where it lives, how long, what accesses it.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Data Type              Persisted?   Location              Retention       Accessible to
+────────────────────────────────────────────────────────────────────────────────────────
+Raw audio bytes        NO           temp file only        Deleted after Whisper run
+Raw webcam frames      NO           browser RAM only      Never touches disk
+Raw glove CSV stream   NO           browser RAM only      Never touches disk
+Transcript text        YES          session_events        User-controlled    Patient, Clinician*
+Distortion type        YES          session_events        User-controlled    Patient, Clinician*
+Evidence quote         YES          session_events        User-controlled    Patient, Clinician*
+Socratic question      YES          session_events        User-controlled    Patient, Clinician*
+tension_pose floats    YES          tension_ticks         User-controlled    Patient, Clinician*
+glove derived floats   YES          glove_ticks           User-controlled    Patient, Clinician*
+suppression_index      YES          glove_ticks           User-controlled    Patient, Clinician*
+BPM, SDNN              YES          glove_ticks           User-controlled    Patient, Clinician*
+CfC hidden state       YES          users (BYTEA blob)    Continuously updated
+resilience_score       YES          cfc_trajectory_log    User-controlled    Patient, Clinician*
+Crisis trigger         YES          crisis_events         User-controlled    Patient, Clinician*
+Twilio SMS content     YES          crisis_events + Twilio logs  Twilio policy
+Clinical PDF           NOT stored   Generated on demand   Audit log only     Clinician*
+
+* = Clinician access requires: clinician role + consent_clinician_access=TRUE on patient record
+    Row Level Security enforced at Supabase PostgreSQL level.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LATENCY BUDGET
+End-to-end timing for critical paths.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Critical Path                                     Target    Budget breakdown
+────────────────────────────────────────────────────────────────────────────
+Safety gate (all 3 checks)                        <200ms    Lexical: ~10ms
+                                                            Traj (DB read): ~50ms
+                                                            Check C: ~5ms
+
+CRISIS_OVERRIDE: detection → UI change            <2000ms   Safety gate: 200ms
+                                                            WS send: 50ms
+                                                            Browser route: ~100ms
+                                                            Total: ~350ms (well under)
+
+Audio chunk → transcript                          <3000ms   Write temp: 5ms
+(Whisper tiny, CPU)                                         Whisper subprocess: 2500ms
+                                                            Read output: 5ms
+
+Full inference cycle: transcript → question       <10000ms  Whisper: 3000ms
+(happy path, no safety gate fire)                           Agent A: 4000ms
+                                                            Agent B: 2000ms
+                                                            TTS: 1000ms
+                                                            Total: ~10000ms
+
+Glove tick: Arduino CSV → FastAPI                 <1100ms   Arduino emit: 0ms
+                                                            Serial→browser: 200ms
+                                                            Worker batch: 800ms
+                                                            WS send: 50ms
+                                                            Total: ~1050ms
+
+Suppression index computation                     <5ms      Trivial arithmetic
+
+CfC inference (32-unit, CPU)                      <500ms    Typically ~50ms
+
+PDF generation (90-day window)                    <10000ms  DB queries: 2000ms
+                                                            ReportLab render: 5000ms
+                                                            Stream: 1000ms
+
+Twilio SMS delivery                               <30000ms  API call: 2000ms
+                                                            Carrier delivery: varies
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GRACEFUL DEGRADATION MAP
+What breaks, what survives, what the user sees.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Failure Scenario            What Breaks         What Survives         User Sees
+───────────────────────────────────────────────────────────────────────────────
+Glove not connected         Glove tension,      Pose, Whisper,        "Glove not connected"
+(no USB / no permission)    suppression         LLM, CfC, safety      indicator. Session
+                            detection           gate (Check A+B)      continues pose-only.
+                                                                      DB: glove_connected=FALSE
+
+Chrome not available        Glove (Web          —                     Must use Chrome.
+(Firefox/Safari)            Serial API),        (MediaPipe WASM       App shows browser
+                            MediaPipe WASM      also Chrome-only)     requirement screen.
+
+Ollama not running          Agent A + B         Pose, Glove,          Session still logs
+                            inference           Whisper, CfC,         tension data. No
+                                                safety gate           Socratic questions
+                                                (Check A+B), PDF      generated. Error toast.
+
+Whisper subprocess fails    Transcription,      Pose, Glove,          Session continues.
+                            Agent A+B,          safety gate (B only)  "Transcription error"
+                            Check A             CfC (no dist_sev)     shown. No distortion
+                                                                      classification.
+
+Internet connection drops   Twilio SMS,         Everything local:     Offline mode.
+                            ElevenLabs TTS      Whisper, Ollama,      TTS falls back to Coqui
+                                                MediaPipe, CfC,       (if configured locally).
+                                                Supabase local dev    SMS queued/retried.
+
+Arduino serial buffer OVF   1 CSV line missed   All other lines,      Invisible to user.
+(1 line corruption)         (skipped silently)  running average       Worker B skips line.
+                                                smooths anomaly       No error shown.
+
+Supabase connection fail    DB writes           Local session RAM     Error on session end.
+(prod only)                 during session      (data in memory)      Retry writes queued.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ENVIRONMENT SETUP CHECKLIST
+What must exist for the system to run.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+HARDWARE:
+  □ Arduino Nano flashed with crn_glove_firmware.ino
+  □ MAX30102 connected via I²C (SDA→A4, SCL→A5 on Nano)
+  □ MPU6050 connected via I²C (same SDA/SCL bus, different address)
+  □ 4x flex sensors connected to A0–A3 via 10kΩ voltage dividers
+  □ USB cable from Arduino to laptop
+  □ Chrome 89+ on the same laptop
+
+SOFTWARE — Local machine:
+  □ Python 3.11+
+  □ pip install fastapi uvicorn sqlalchemy[asyncio] aiosqlite
+               pydantic ncps torch whisper reportlab twilio
+               supabase-py httpx
+  □ Ollama installed and running: ollama serve
+  □ Ollama model pulled: ollama pull llama3:8b
+  □ Whisper model downloaded: python -c "import whisper; whisper.load_model('tiny')"
+  □ Coqui TTS installed (prod): pip install TTS
+  □ Node 18+ for frontend: npm install in frontend/
+
+ENV VARIABLES (backend/.env):
+  □ SUPABASE_URL
+  □ SUPABASE_SERVICE_KEY
+  □ TWILIO_ACCOUNT_SID
+  □ TWILIO_AUTH_TOKEN
+  □ TWILIO_FROM_NUMBER
+  □ ELEVENLABS_API_KEY (demo only)
+  □ WHISPER_MODEL=tiny
+  □ OLLAMA_URL=http://localhost:11434
+  □ OLLAMA_MODEL=llama3:8b
+
+STARTUP SEQUENCE:
+  1. ollama serve  (terminal 1)
+  2. cd backend && uvicorn main:app --reload --port 8000  (terminal 2)
+  3. cd frontend && npm run dev  (terminal 3)
+  4. Open Chrome at http://localhost:5173
+  5. Plug in glove USB
+  6. Log in → Start session → Click "Connect Glove"
+
+
+══════════════════════════════════════════════════════════════════════════════════
+END OF CRN DESIGN FLOW DOCUMENT
+Version 2.0 | IDP Project | VIT Vellore | August 2026
+Every component mapped. Every signal traced. Every decision documented.
+══════════════════════════════════════════════════════════════════════════════════
