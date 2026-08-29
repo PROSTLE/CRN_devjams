@@ -38,18 +38,29 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
   useEffect(() => {
     let active = true;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (active) setSignedIn(!!data.session);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (active) setSignedIn(!!data?.session);
+      })
+      .catch(() => {
+        if (active) setSignedIn(false);
+      });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setSignedIn(!!session);
-    });
+    try {
+      const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (active) setSignedIn(!!session);
+      });
 
-    return () => {
-      active = false;
-      subscription.subscription.unsubscribe();
-    };
+      return () => {
+        active = false;
+        subscription?.subscription?.unsubscribe();
+      };
+    } catch {
+      return () => {
+        active = false;
+      };
+    }
   }, []);
 
   if (isDemo) return <>{children}</>;
