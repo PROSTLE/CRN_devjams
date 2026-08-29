@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import DemoCheckIn from "./DemoCheckIn";
 import { useGlove } from "../hooks/useGlove";
 import { useMode } from "../lib/mode";
-import { API_BASE } from "../lib/signals";
+import { apiJson, NotAuthenticatedError } from "../lib/api";
 
 /**
  * pages/StartScreen.tsx — Section 7, screen 1.
@@ -48,15 +48,18 @@ export default function StartScreen() {
     setStarting(true);
     setStartError(null);
     try {
-      const resp = await fetch(`${API_BASE}/session/start`, {
+      const data = await apiJson<{ session_id: string }>("/session/start", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ session_type: "checkin" }),
       });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
       navigate(`/session/${data.session_id}?glove=${glove.gloveConnected}`);
     } catch (err: any) {
+      // A signed-out user gets sent to log in rather than shown an error
+      // about it — there is nothing for them to do with the message.
+      if (err instanceof NotAuthenticatedError || err?.status === 401) {
+        navigate(`/login?next=${encodeURIComponent("/checkin")}`);
+        return;
+      }
       setStartError(`Could not start a session: ${err.message}`);
       setStarting(false);
     }

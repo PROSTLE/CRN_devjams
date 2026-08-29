@@ -1,9 +1,17 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 
 export default function Login() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+
+  // Where the user was headed before the guard sent them here. Only
+  // same-origin paths are honoured — a `next` of `https://elsewhere/...`
+  // would turn this route into an open redirect off the back of a login.
+  const rawNext = params.get("next");
+  const next = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/checkin";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSignUp, setIsSignUp] = useState(false);
@@ -31,7 +39,7 @@ export default function Login() {
           password,
         });
         if (error) throw error;
-        navigate("/checkin");
+        navigate(next, { replace: true });
       }
     } catch (err: any) {
       setError(err.message);

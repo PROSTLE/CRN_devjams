@@ -16,7 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models.db_models import CrisisEvent
-from utils.auth_utils import AuthedUser, require_role
+from utils.auth_utils import AuthedUser, get_current_user
+from utils.profile_utils import require_profile_role
 
 router = APIRouter(prefix="/emergency", tags=["emergency"])
 
@@ -30,16 +31,21 @@ class ResolveCrisisRequest(BaseModel):
 @router.post("/resolve")
 async def resolve_crisis_event(
     body: ResolveCrisisRequest,
-    user: AuthedUser = Depends(require_role("clinician", "admin")),
+    user: AuthedUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    # Stored role, not the token claim. See routers/clinician.py.
+    resolver = await require_profile_role(db, user, "clinician", "admin")
     crisis_q = await db.execute(select(CrisisEvent).where(CrisisEvent.id == body.crisis_event_id))
     crisis = crisis_q.scalar_one_or_none()
     if crisis is None:
         raise HTTPException(status_code=404, detail="Crisis event not found")
 
     crisis.resolved_at = datetime.now(timezone.utc)
-    crisis.resolved_by = user.user_id
+    # The CRN profile id, matching every other user reference in this
+    # schema. Storing the raw Supabase auth id here made this the one
+    # column that pointed at a different identity space than the rest.
+    crisis.resolved_by = resolver.id
     crisis.false_alarm = body.false_alarm
     if body.resolution_note:
         detail = crisis.trigger_detail or {}

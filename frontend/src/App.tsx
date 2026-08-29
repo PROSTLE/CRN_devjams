@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import AppShell from "./components/AppShell";
+import RequireAuth from "./components/RequireAuth";
 import { CrisisLockProvider } from "./lib/crisisLock";
 import { ModeProvider } from "./lib/mode";
 import ClinicianDashboard from "./pages/ClinicianDashboard";
@@ -9,6 +10,7 @@ import DeviceView from "./pages/DeviceView";
 import EmergencyMode from "./pages/EmergencyMode";
 import Journal from "./pages/Journal";
 import LiveSession from "./pages/LiveSession";
+import Login from "./pages/Login";
 import StartScreen from "./pages/StartScreen";
 
 // Both of these pull heavy runtime dependencies — three.js for the landing
@@ -52,13 +54,54 @@ export default function App() {
           >
             <Routes>
               <Route path="/" element={<Landing />} />
-              <Route path="/checkin" element={<StartScreen />} />
+              <Route path="/login" element={<Login />} />
+
+              {/*
+                Everything below calls an authenticated backend route.
+                Login.tsx existed and was never routed, so `/login` was a
+                404 that fell through to the landing page — including the
+                redirect a signed-out check-in attempt makes.
+
+                `/device` and `/vision` are unguarded: both are local
+                browser instrumentation (Web Serial, MediaPipe) that talk
+                to no authenticated endpoint, and demo mode is meant to be
+                reachable without an account.
+              */}
+              <Route
+                path="/checkin"
+                element={
+                  <RequireAuth>
+                    <StartScreen />
+                  </RequireAuth>
+                }
+              />
               <Route path="/device" element={<DeviceView />} />
               <Route path="/vision" element={<VisionMode />} />
-              <Route path="/session/:sessionId" element={<LiveSession />} />
-              <Route path="/journal/:sessionId" element={<Journal />} />
+              <Route
+                path="/session/:sessionId"
+                element={
+                  <RequireAuth>
+                    <LiveSession />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/journal/:sessionId"
+                element={
+                  <RequireAuth>
+                    <Journal />
+                  </RequireAuth>
+                }
+              />
               <Route path="/emergency" element={<EmergencyMode />} />
-              <Route path="/clinician" element={<ClinicianDashboard />} />
+              <Route
+                path="/clinician"
+                element={
+                  <RequireAuth>
+                    <ClinicianDashboard />
+                  </RequireAuth>
+                }
+              />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

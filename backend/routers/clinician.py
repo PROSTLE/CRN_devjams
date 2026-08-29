@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models.db_models import ClinicianPatientLink, Session as SessionModel, User
-from utils.auth_utils import AuthedUser, get_current_user, require_role
+from utils.auth_utils import AuthedUser, get_current_user
+from utils.profile_utils import require_profile_role
 
 router = APIRouter(prefix="/clinician", tags=["clinician"])
 
@@ -40,13 +41,15 @@ async def _assert_consented_link(db: AsyncSession, clinician_profile_id: str, pa
 
 @router.get("/patients")
 async def list_patients(
-    user: AuthedUser = Depends(require_role("clinician", "admin")),
+    user: AuthedUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    clinician_q = await db.execute(select(User).where(User.supabase_auth_id == user.user_id))
-    clinician = clinician_q.scalar_one_or_none()
-    if clinician is None:
-        raise HTTPException(status_code=404, detail="Clinician profile not found")
+    # Authorized on the STORED role, not the token's claim, and in one call
+    # rather than a role check followed by a separate profile lookup. Whether
+    # someone is a clinician is an administrative fact about the deployment;
+    # re-deriving it per request from whatever a token happens to carry means
+    # two sources of truth for the same question.
+    clinician = await require_profile_role(db, user, "clinician", "admin")
 
     links_q = await db.execute(
         select(ClinicianPatientLink).where(
@@ -71,13 +74,15 @@ async def list_patients(
 @router.get("/patients/{patient_id}/dashboard")
 async def patient_dashboard(
     patient_id: str,
-    user: AuthedUser = Depends(require_role("clinician", "admin")),
+    user: AuthedUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    clinician_q = await db.execute(select(User).where(User.supabase_auth_id == user.user_id))
-    clinician = clinician_q.scalar_one_or_none()
-    if clinician is None:
-        raise HTTPException(status_code=404, detail="Clinician profile not found")
+    # Authorized on the STORED role, not the token's claim, and in one call
+    # rather than a role check followed by a separate profile lookup. Whether
+    # someone is a clinician is an administrative fact about the deployment;
+    # re-deriving it per request from whatever a token happens to carry means
+    # two sources of truth for the same question.
+    clinician = await require_profile_role(db, user, "clinician", "admin")
 
     await _assert_consented_link(db, clinician.id, patient_id)
 

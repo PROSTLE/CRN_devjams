@@ -10,7 +10,8 @@ import {
   formatDistortion,
 } from "../lib/demoApi";
 import { useMode } from "../lib/mode";
-import { API_BASE, SUPPRESSION_DIVERGING } from "../lib/signals";
+import { apiJson } from "../lib/api";
+import { SUPPRESSION_DIVERGING } from "../lib/signals";
 
 /**
  * pages/ClinicianDashboard.tsx — Section 7 screen 5, plus the Section 13
@@ -92,9 +93,7 @@ export default function ClinicianDashboard() {
     setError(null);
     const load = isDemo
       ? fetchDemoPatients()
-      : fetch(`${API_BASE}/clinician/patients`)
-          .then((r) => r.json())
-          .then((d: { patients: DemoPatient[] }) => d.patients || []);
+      : apiJson<{ patients: DemoPatient[] }>("/clinician/patients").then((d) => d.patients || []);
     load
       .then((p) => {
         setPatients(p);
@@ -108,7 +107,7 @@ export default function ClinicianDashboard() {
     setError(null);
     const load = isDemo
       ? fetchDemoDashboard(selected)
-      : fetch(`${API_BASE}/clinician/patients/${selected}/dashboard`).then((r) => r.json());
+      : apiJson<DemoDashboard>(`/clinician/patients/${selected}/dashboard`);
     load.then(setDashboard).catch((e) => setError(e.message));
   }, [selected, isDemo]);
 
@@ -125,12 +124,17 @@ export default function ClinicianDashboard() {
     setExporting(true);
     setExportResult(null);
     try {
-      const resp = await fetch(`${API_BASE}/export/clinical-pdf`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ patient_id: selected, report_from: reportFrom, report_to: reportTo }),
-      });
-      const data = await resp.json();
+      const data = await apiJson<{ pdf_path: string; session_count: number }>(
+        "/export/clinical-pdf",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            patient_id: selected,
+            report_from: reportFrom,
+            report_to: reportTo,
+          }),
+        }
+      );
       setExportResult(`Report generated: ${data.pdf_path} (${data.session_count} sessions)`);
     } catch (err: any) {
       setExportResult(`Export failed: ${err.message}`);

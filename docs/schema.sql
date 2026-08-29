@@ -248,6 +248,13 @@ create policy users_self_select on users
     for select using (supabase_auth_id = auth.uid());
 create policy users_self_update on users
     for update using (supabase_auth_id = auth.uid());
+-- Provisioning. `utils/profile_utils.get_or_create_profile` INSERTs this row
+-- on a new user's first authenticated request; with select/update policies
+-- only, RLS refuses that insert and the first check-in fails for every new
+-- account. The WITH CHECK clause is what stops a user creating a row under
+-- someone else's identity.
+create policy users_self_insert on users
+    for insert with check (supabase_auth_id = auth.uid());
 
 -- clinician_patient_links: visible to either party of the link.
 create policy links_visible_to_parties on clinician_patient_links
@@ -309,11 +316,71 @@ create policy glove_ticks_clinician_consented on glove_ticks
         )
     );
 
--- The same patient-self / clinician-consented pair should be replicated
--- for session_events, crisis_events, cfc_trajectory_log, and
--- pattern_summaries. Omitted here only to keep this file readable —
--- # TODO(clarify): generate these programmatically (they're mechanical
--- repeats of the sessions_* policies above against user_id) rather than
--- hand-duplicating four more nearly-identical policy pairs; flagging so
--- whoever runs the real Supabase migration double-checks every table in
--- Section 5 got its RLS policy pair, not just the ones spelled out here.
+-- The same patient-self / clinician-consented pair, for the four
+-- remaining tables. These were previously left out with a note saying they
+-- "should be replicated" — but RLS enabled with NO policy is DENY ALL, not
+-- "not yet configured". Every row of session_events, crisis_events,
+-- cfc_trajectory_log and pattern_summaries was unreadable on Supabase:
+-- through the anon key, and through a patient's own token alike. They are
+-- spelled out rather than generated so that what is granted is readable in
+-- the file that grants it.
+
+create policy session_events_patient_self on session_events
+    for select using (user_id in (select id from users where supabase_auth_id = auth.uid()));
+create policy session_events_clinician_consented on session_events
+    for select using (
+        exists (
+            select 1 from clinician_patient_links l
+            join users clinician on clinician.id = l.clinician_id
+            join users patient on patient.id = l.patient_id
+            where clinician.supabase_auth_id = auth.uid()
+              and l.patient_id = session_events.user_id
+              and l.active = true
+              and patient.consent_clinician_access = true
+        )
+    );
+
+create policy crisis_events_patient_self on crisis_events
+    for select using (user_id in (select id from users where supabase_auth_id = auth.uid()));
+create policy crisis_events_clinician_consented on crisis_events
+    for select using (
+        exists (
+            select 1 from clinician_patient_links l
+            join users clinician on clinician.id = l.clinician_id
+            join users patient on patient.id = l.patient_id
+            where clinician.supabase_auth_id = auth.uid()
+              and l.patient_id = crisis_events.user_id
+              and l.active = true
+              and patient.consent_clinician_access = true
+        )
+    );
+
+create policy cfc_trajectory_log_patient_self on cfc_trajectory_log
+    for select using (user_id in (select id from users where supabase_auth_id = auth.uid()));
+create policy cfc_trajectory_log_clinician_consented on cfc_trajectory_log
+    for select using (
+        exists (
+            select 1 from clinician_patient_links l
+            join users clinician on clinician.id = l.clinician_id
+            join users patient on patient.id = l.patient_id
+            where clinician.supabase_auth_id = auth.uid()
+              and l.patient_id = cfc_trajectory_log.user_id
+              and l.active = true
+              and patient.consent_clinician_access = true
+        )
+    );
+
+create policy pattern_summaries_patient_self on pattern_summaries
+    for select using (user_id in (select id from users where supabase_auth_id = auth.uid()));
+create policy pattern_summaries_clinician_consented on pattern_summaries
+    for select using (
+        exists (
+            select 1 from clinician_patient_links l
+            join users clinician on clinician.id = l.clinician_id
+            join users patient on patient.id = l.patient_id
+            where clinician.supabase_auth_id = auth.uid()
+              and l.patient_id = pattern_summaries.user_id
+              and l.active = true
+              and patient.consent_clinician_access = true
+        )
+    );

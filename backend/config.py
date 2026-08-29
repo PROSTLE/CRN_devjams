@@ -99,6 +99,13 @@ class Settings(BaseSettings):
     AGENT_A_CONFIDENCE_COMMIT_THRESHOLD: float = Field(default=0.6)  # below -> 'uncertain', still committed
     AGENT_B_INVOKE_CONFIDENCE_THRESHOLD: float = Field(default=0.6)  # Agent B only called if Agent A confidence >= this
     AGENT_B_MAX_WORDS: int = Field(default=30)
+    # # TODO(clarify): PROPOSED, NOT SPEC. Section 11 gives a maximum and no
+    # minimum. A floor is still needed: "Why?" satisfies every stated
+    # constraint (ends in '?', under 30 words) and is not a Socratic prompt —
+    # it is an interrogation. Three words is the shortest thing that can
+    # carry a subject and an object; it has not been validated against
+    # anything, and a clinician should set the real number.
+    AGENT_B_MIN_WORDS: int = Field(default=3)
     AGENT_B_CONTEXT_WINDOW: int = Field(default=3)  # last N committed Agent A outputs for continuity
     EVIDENCE_QUOTE_MIN_CHARS: int = Field(default=1)
     EVIDENCE_QUOTE_MAX_CHARS: int = Field(default=500)
@@ -292,6 +299,32 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     WHISPER_MODEL_SIZE: str = Field(default="tiny")  # 'tiny' or 'base' per spec
     AUDIO_CHUNK_SECONDS: int = Field(default=5)
+
+    # STT runs on faster-whisper (CTranslate2), NOT openai-whisper. The
+    # latter decodes by shelling out to an ffmpeg BINARY that pip cannot
+    # install; the first spoken word of any session raised because of it.
+    WHISPER_DEVICE: str = Field(default="cpu")
+    WHISPER_COMPUTE_TYPE: str = Field(default="int8")  # int8 keeps a tiny model real-time on CPU
+    # Pinning the language skips per-chunk language detection, which on a
+    # 5-second chunk is both slow and unreliable. Empty means auto-detect.
+    WHISPER_LANGUAGE: str = Field(default="en")
+
+    # Decoder guards against hallucinated/looped transcripts. These are
+    # faster-whisper's own defaults, named here because this transcript
+    # becomes what the safety gate scans and a permanent clinical record —
+    # they must not be tuned by accident. See services/whisper_service.py.
+    WHISPER_NO_SPEECH_THRESHOLD: float = Field(default=0.6)
+    WHISPER_COMPRESSION_RATIO_THRESHOLD: float = Field(default=2.4)  # high gzip ratio == repetition
+
+    # TTS provider: 'pyttsx3' (local OS speech engine — offline, no key, no
+    # model download), 'coqui' (local neural TTS), or 'elevenlabs'.
+    # ElevenLabs is the ONE exception to this system's local-first design
+    # and is demo-only (Section 4), so it is opt-in and never a default.
+    #
+    # Read from settings rather than os.environ: the .env file is loaded by
+    # pydantic-settings and never reaches os.environ, so an os.environ
+    # lookup silently ignored whatever CRN_TTS_PROVIDER was set to.
+    TTS_PROVIDER: str = Field(default="pyttsx3")
 
     # ------------------------------------------------------------------
     # Database / auth (dev defaults — never real secrets)

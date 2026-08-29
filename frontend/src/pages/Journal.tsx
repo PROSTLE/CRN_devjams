@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import TrajectoryGraph from "../components/TrajectoryGraph";
-import { API_BASE } from "../lib/signals";
+import { apiJson } from "../lib/api";
 
 /**
  * pages/Journal.tsx — Section 7, screen 3. The patient's own view, after
@@ -47,13 +47,11 @@ export default function Journal() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/journal/session/${sessionId}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    apiJson<JournalData>(`/journal/session/${sessionId}`)
       .then(setData)
       .catch((e) => setError(e.message));
 
-    fetch(`${API_BASE}/journal/trajectory`)
-      .then((r) => r.json())
+    apiJson<{ points: TrajectoryPoint[] }>("/journal/trajectory")
       .then((d) => setTrajectory(d.points || []))
       .catch(() => {
         /* the trajectory is supplementary; the session summary still renders */

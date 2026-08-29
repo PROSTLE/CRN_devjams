@@ -117,8 +117,13 @@ class Session(Base):
 
     cfc_input_vector: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     cfc_output: Mapped[float | None] = mapped_column(Float, nullable=True)
-    delta_R: Mapped[float | None] = mapped_column(Float, nullable=True)
-    delta2_R: Mapped[float | None] = mapped_column(Float, nullable=True)
+  # Stored lower-case. An unquoted identifier in Postgres DDL is folded to
+    # lower case, but SQLAlchemy emits any mixed-case name QUOTED — so a column
+    # declared `delta_R` looks for "delta_R" and never matches the `delta_r`
+    # the DDL in docs/schema.sql actually creates. The Python attribute keeps
+    # the spec's Section 12 naming; only the storage name changes.
+    delta_R: Mapped[float | None] = mapped_column("delta_r", Float, nullable=True)
+    delta2_R: Mapped[float | None] = mapped_column("delta2_r", Float, nullable=True)
 
     is_baseline_period: Mapped[bool] = mapped_column(Boolean, default=False)
     crisis_triggered: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -242,7 +247,7 @@ class CrisisEvent(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resolved_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
-    last_3_delta2R: Mapped[list | None] = mapped_column(JSON, nullable=True)  # FLOAT[]
+    last_3_delta2R: Mapped[list | None] = mapped_column("last_3_delta2r", JSON, nullable=True)  # FLOAT[]
     resilience_at_trigger: Mapped[float | None] = mapped_column(Float, nullable=True)
     sessions_trend_label: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
@@ -259,8 +264,13 @@ class CfcTrajectoryLog(Base):
 
     session_number: Mapped[int] = mapped_column(Integer, nullable=False)
     resilience_score: Mapped[float] = mapped_column(Float, nullable=False)
-    delta_R: Mapped[float | None] = mapped_column(Float, nullable=True)
-    delta2_R: Mapped[float | None] = mapped_column(Float, nullable=True)
+  # Stored lower-case. An unquoted identifier in Postgres DDL is folded to
+    # lower case, but SQLAlchemy emits any mixed-case name QUOTED — so a column
+    # declared `delta_R` looks for "delta_R" and never matches the `delta_r`
+    # the DDL in docs/schema.sql actually creates. The Python attribute keeps
+    # the spec's Section 12 naming; only the storage name changes.
+    delta_R: Mapped[float | None] = mapped_column("delta_r", Float, nullable=True)
+    delta2_R: Mapped[float | None] = mapped_column("delta2_r", Float, nullable=True)
     session_gap_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     is_baseline: Mapped[bool] = mapped_column(Boolean, default=False)
     input_vector: Mapped[dict | None] = mapped_column(JSON, nullable=True)

@@ -142,6 +142,29 @@ class SessionEndRequest(BaseModel):
     user_reflection: Optional[str] = None
 
 
+class ProfileUpdateRequest(BaseModel):
+    """The fields a patient may change on their own profile.
+
+    `role` is absent by design, and unknown keys are dropped rather than
+    rejected (pydantic's default) — so a request carrying `role: admin`
+    succeeds and changes nothing, instead of failing in a way that tells a
+    prober the field exists. Role is an administrative fact about the
+    deployment; nothing a user sends can move it.
+
+    Everything is Optional and only supplied fields are written, so a PATCH
+    of one field cannot null out the others.
+    """
+
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    emergency_contact_name: Optional[str] = Field(default=None, max_length=255)
+    # E.164, because Twilio is handed this string verbatim during a crisis
+    # (Section 10). A number that only looks right locally — "98765 43210" —
+    # is rejected here rather than at the moment it is needed most.
+    emergency_contact_phone: Optional[str] = Field(default=None, pattern=r"^\+[1-9]\d{7,14}$")
+    emergency_contact_relation: Optional[str] = Field(default=None, max_length=64)
+    consent_clinician_access: Optional[bool] = None
+
+
 class ClinicalReportRequest(BaseModel):
     patient_id: str
     report_from: str  # ISO date

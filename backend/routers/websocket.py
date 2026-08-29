@@ -34,10 +34,69 @@ from models.db_models import (
 from models.pydantic_schemas import AgentAOutput
 from services import cfc_service, ollama_service, tts_service, twilio_service, whisper_service
 from services.suppression_service import compute_tick
+from utils import auth_utils
+from utils.auth_utils import AuthedUser
+from utils.greeting_utils import build_greeting
+from utils.time_utils import hours_between
 
 logger = logging.getLogger("crn.websocket")
 
 router = APIRouter()
+
+# Handshake close codes. 4401/4403 mirror HTTP 401/403 in the private range
+# RFC 6455 reserves for applications, so the browser client can tell "log in
+# again" from "this is not your session" without parsing a reason string.
+WS_CLOSE_UNAUTHENTICATED = 4401
+WS_CLOSE_FORBIDDEN = 4403
+WS_CLOSE_NOT_FOUND = 4404
+
+
+async def _send_bot_turn(ws: WebSocket, text: str, kind: str) -> None:
+    """Speak one turn to the patient. The ONLY place a `question` payload
+    is built.
+
+    Both the opening greeting and every Agent B question go through here.
+    A second send path would be a second place for the TTS-degradation
+    rule, the wire format and the persistence rule to drift apart — and
+    the greeting had no send path at all, which is how the session opened
+    in silence.
+
+    TTS DEGRADES, IT DOES NOT ABORT.
+    A missing voice on the machine is not a reason to drop the turn: the
+    text is what carries the check-in, and the audio is how it is
+    delivered. `audio_available` says which the client got, so the browser
+    can show the text rather than waiting on a clip that will never play.
+    """
+    audio_b64 = None
+    mime_type = None
+    try:
+        result = await tts_service.synthesize(text)
+        audio_b64 = result.audio_b64
+        mime_type = result.mime_type
+    except tts_service.SynthesisUnavailable as exc:
+        logger.warning("Speaking this turn as text only — synthesis unavailable: %s", exc)
+
+    await ws.send_json(
+        {
+            "type": "question",
+            "kind": kind,  # 'greeting' | 'socratic'
+            "text": text,
+            "audio_b64": audio_b64,
+            "audio_available": audio_b64 is not None,
+            "audio_mime_type": mime_type,
+        }
+    )
+
+
+async def get_user_from_token(token: str) -> AuthedUser:
+    """Verify the handshake's bearer token.
+
+    A WebSocket handshake has no Authorization header the browser can set,
+    so the token travels as a query parameter. Wrapped in a module-level
+    function rather than called inline so it is one substitutable seam for
+    tests, and so the route body stays free of JWT detail.
+    """
+    return await auth_utils.user_from_token(token)
 
 
 class SessionRuntimeState:
@@ -170,8 +229,36 @@ async def _handle_audio_chunk_tick(ws: WebSocket, state: SessionRuntimeState, au
       7. persist session_events / glove_ticks / tension_ticks
     """
     # ---- Step 1 ----
-    transcription = await whisper_service.transcribe_chunk(audio_bytes)
-    await ws.send_json({"type": "transcript_ack", "transcript": transcription.transcript})
+    #
+    # A tick whose audio could not be transcribed is ABANDONED, not
+    # processed with an empty transcript. Everything downstream — the
+    # safety gate's lexical check above all — reads `transcript_context`,
+    # and appending "" would enter this chunk into the record as a moment
+    # the patient said nothing. A patient who said something alarming into
+    # a broken microphone path must not be recorded as having been quiet.
+    try:
+        transcription = await whisper_service.transcribe_chunk(audio_bytes)
+    except whisper_service.TranscriptionUnavailable as exc:
+        logger.error("Speech-to-text is unavailable — dropping this tick: %s", exc)
+        await ws.send_json(
+            {"type": "transcript_ack", "transcript": None, "transcript_available": False, "error": str(exc)}
+        )
+        return
+    if transcription.decode_error is not None:
+        logger.error("Audio chunk did not decode — dropping this tick: %s", transcription.decode_error)
+        await ws.send_json(
+            {
+                "type": "transcript_ack",
+                "transcript": None,
+                "transcript_available": False,
+                "error": transcription.decode_error,
+            }
+        )
+        return
+
+    await ws.send_json(
+        {"type": "transcript_ack", "transcript": transcription.transcript, "transcript_available": True}
+    )
     state.transcript_context.append(transcription.transcript)
 
     # ---- Step 2 ----
@@ -323,9 +410,8 @@ async def _handle_audio_chunk_tick(ws: WebSocket, state: SessionRuntimeState, au
             except asyncio.CancelledError:
                 b_output = None
             if b_output is not None:
-                tts_result = await tts_service.synthesize(b_output.question)
+                await _send_bot_turn(ws, b_output.question, kind="socratic")
                 event.socratic_question = b_output.question
-                await ws.send_json({"type": "question", "text": b_output.question, "audio_b64": tts_result.audio_b64})
 
         # ---- Step 7 ----
         await _persist_session_model_fields(db, state)
@@ -431,7 +517,11 @@ def _build_crisis_coordinator(ws: WebSocket, db, state: SessionRuntimeState) -> 
         await db.commit()
 
     return CrisisResponseCoordinator(
-        kill_pending_ollama=kill_pending_ollama,
+        # The parameter is `kill_pending_ollama_call`; passing
+        # `kill_pending_ollama=` raised TypeError at the one moment this
+        # code path runs — inside a fired crisis, where it would have
+        # aborted the whole response sequence.
+        kill_pending_ollama_call=kill_pending_ollama,
         push_ws_message=push_ws_message,
         force_route_frontend=force_route_frontend,
         start_countdown_and_wait_cancel=start_countdown_and_wait_cancel,
@@ -441,7 +531,29 @@ def _build_crisis_coordinator(ws: WebSocket, db, state: SessionRuntimeState) -> 
 
 
 @router.websocket("/session/stream")
-async def session_stream(ws: WebSocket, session_id: str, glove_connected: bool = False):
+async def session_stream(
+    ws: WebSocket,
+    session_id: str,
+    token: Optional[str] = None,
+    glove_connected: bool = False,
+):
+    # AUTHENTICATE BEFORE ACCEPTING.
+    #
+    # This route used to accept every handshake and stream a session to
+    # anyone who named its id — no token, no ownership check. The id is the
+    # only thing standing between an unauthenticated connection and a live
+    # patient's transcript, tension ticks and crisis events, and an id is
+    # not a credential. Both checks happen before any data is read.
+    if not token:
+        await ws.close(code=WS_CLOSE_UNAUTHENTICATED)
+        return
+    try:
+        authed = await get_user_from_token(token)
+    except Exception as exc:  # noqa: BLE001 — HTTPException has no meaning pre-handshake
+        logger.warning("Refused WebSocket handshake for session %s: %s", session_id, exc)
+        await ws.close(code=WS_CLOSE_UNAUTHENTICATED)
+        return
+
     await ws.accept()
     state = SessionRuntimeState(session_id=session_id, user_id="", glove_connected=glove_connected)
 
@@ -449,17 +561,29 @@ async def session_stream(ws: WebSocket, session_id: str, glove_connected: bool =
         session_q = await db.execute(select(SessionModel).where(SessionModel.id == session_id))
         session = session_q.scalar_one_or_none()
         if session is None:
-            await ws.close(code=4404)
+            await ws.close(code=WS_CLOSE_NOT_FOUND)
             return
+
+        user_q = await db.execute(select(User).where(User.id == session.user_id))
+        profile = user_q.scalar_one_or_none()
+        if profile is None or profile.supabase_auth_id != authed.user_id:
+            logger.warning(
+                "Identity %s tried to stream session %s, which belongs to another user.",
+                authed.user_id,
+                session_id,
+            )
+            await ws.close(code=WS_CLOSE_FORBIDDEN)
+            return
+
         state.user_id = session.user_id
         session.glove_connected = glove_connected
         await db.commit()
 
-        user_q = await db.execute(select(User).where(User.id == session.user_id))
-        profile = user_q.scalar_one_or_none()
-        if profile and profile.last_session_at and session.started_at:
-            gap = (session.started_at - profile.last_session_at).total_seconds() / 3600.0
-            state.session_gap_hours = gap if gap > 0 else None
+        if profile.last_session_at and session.started_at:
+            # utils/time_utils owns this: it normalises the naive datetimes
+            # SQLite returns, and applies the one rule for a non-positive gap
+            # (return None rather than hand the model a negative duration).
+            state.session_gap_hours = hours_between(profile.last_session_at, session.started_at)
 
         # Arm Check B from the last recorded trajectory point, so the
         # predictive check can fire on the first tick of a session rather
@@ -505,9 +629,61 @@ async def session_stream(ws: WebSocket, session_id: str, glove_connected: bool =
                 )
                 state.hidden_state = None
 
+        # ---- Step 1.7: the opening turn ----
+        #
+        # THE BUG: `build_greeting` existed from the first commit and was
+        # called from nowhere, so a session opened with an ambient glow and
+        # total silence — the patient was left looking at a screen that
+        # never said anything. It is sent here, before the receive loop, so
+        # it is the first thing on the socket.
+        #
+        # The greeting is context-aware per the technical flow: a first
+        # session, a return after several days and a return the next day
+        # each get different words. It names no measurement — Section 7
+        # keeps scores out of the session itself, in the ear as well as on
+        # the screen.
+        greeting = build_greeting(
+            patient_first_name=(profile.name or "there").split(" ")[0],
+            is_first_session=profile.cfc_session_count == 0,
+            last_session_days_ago=(
+                int(state.session_gap_hours // 24) if state.session_gap_hours is not None else None
+            ),
+        )
+        # Persisted like any other spoken turn, so the journal can replay
+        # the conversation from session_events rather than needing a second
+        # table for the bot's own words.
+        #
+        # Written BEFORE it is sent, not after. The client can disconnect
+        # the moment it has the greeting — a patient who closes the tab
+        # straight after hearing it — and a persist that runs after the
+        # send is racing that disconnect for the connection it needs.
+        # Recording what is about to be said cannot lose the record; the
+        # reverse can.
+        db.add(
+            SessionEvent(
+                session_id=session.id,
+                user_id=session.user_id,
+                event_type="socratic_question",
+                socratic_question=greeting,
+            )
+        )
+        await db.commit()
+
+        await _send_bot_turn(ws, greeting, kind="greeting")
+
     try:
         while True:
             msg = await ws.receive()
+            # The low-level `receive()` RETURNS a disconnect message; only
+            # the typed helpers (receive_text/receive_json) raise
+            # WebSocketDisconnect. So the `except` below never fired on a
+            # normal close: the loop fell through both branches, came back
+            # around, and the second receive() raised
+            # `RuntimeError: Cannot call "receive" once a disconnect
+            # message has been received.` Every ended session went out as
+            # an unhandled error rather than a clean teardown.
+            if msg["type"] == "websocket.disconnect":
+                raise WebSocketDisconnect(code=msg.get("code", 1000))
             if "text" in msg and msg["text"] is not None:
                 import json
                 payload = json.loads(msg["text"])

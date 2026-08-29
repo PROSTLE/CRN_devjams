@@ -28,6 +28,19 @@ class AgentAValidationError(Exception):
     pass
 
 
+class ModelUnavailable(Exception):
+    """The local Ollama server could not be reached, or failed the request.
+
+    Distinct from "the model replied with something unusable", which is a
+    validation failure with a real response behind it. This is the LLM
+    being absent — Ollama not running, the model not pulled, the request
+    timing out. It is typed so a per-tick caller can degrade the tick
+    instead of tearing down the session: an unhandled httpx.ConnectError
+    used to propagate out of the WebSocket receive loop and kill the
+    check-in on the patient's first spoken word.
+    """
+
+
 @dataclass
 class AgentARunResult:
     output: Optional[AgentAOutput]
@@ -72,14 +85,26 @@ async def _call_ollama(prompt: str, cancel_event: Optional["object"] = None) -> 
     an in-flight request — see routers/websocket.py for how the task
     running this coroutine is cancelled via asyncio.Task.cancel().
     """
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.post(
-            f"{settings.OLLAMA_BASE_URL}/api/generate",
-            json={"model": settings.OLLAMA_MODEL, "prompt": prompt, "stream": False},
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        return data.get("response", "")
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            resp = await client.post(
+                f"{settings.OLLAMA_BASE_URL}/api/generate",
+                json={"model": settings.OLLAMA_MODEL, "prompt": prompt, "stream": False},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            return data.get("response", "")
+    except httpx.HTTPStatusError as exc:
+        raise ModelUnavailable(
+            f"Ollama rejected the request for model '{settings.OLLAMA_MODEL}' "
+            f"(HTTP {exc.response.status_code}). Is the model pulled? "
+            f"Try: ollama pull {settings.OLLAMA_MODEL}"
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise ModelUnavailable(
+            f"Could not reach Ollama at {settings.OLLAMA_BASE_URL}: {exc}. "
+            "Start it with `ollama serve`."
+        ) from exc
 
 
 async def run_agent_a(
@@ -96,7 +121,17 @@ async def run_agent_a(
     for this tick (enforced by the caller checking classification_status).
     """
     prompt = _agent_a_prompt(transcript, merged_tension, suppression_index)
-    raw = await _call_ollama(prompt)
+    try:
+        raw = await _call_ollama(prompt)
+    except ModelUnavailable as exc:
+        # No classifier is available. That is a FAILED classification with a
+        # stated reason, not a silent absence of distortions and not a reason
+        # to end the session — the safety gate, tension channels and the
+        # transcript all keep working without it.
+        logger.error("Agent A could not run: %s", exc)
+        return AgentARunResult(
+            output=None, classification_status="failed", raw_response="", failure_reason=str(exc)
+        )
 
     try:
         parsed = json.loads(_strip_json_fences(raw))
@@ -144,6 +179,81 @@ def _agent_b_prompt(agent_a_output: AgentAOutput, recent_agent_a_outputs: List[A
     )
 
 
+# Appended to the SAME prompt on the retry. A suffix, not a new prompt, so
+# the retry cannot become a second place where Agent B's inputs are decided
+# — and so it demonstrably adds no new information about the patient.
+_AGENT_B_RETRY_SUFFIX = (
+    "\n\nYour previous reply could not be used. Reply with the question text "
+    "and nothing else — no preamble, no quotation marks, no closing remark."
+)
+
+
+def extract_question(raw: str) -> Optional[str]:
+    """Recover the question from a model reply, or None if there isn't one.
+
+    THE BUG THIS FIXES: Agent B discarded any generation that did not
+    literally end in "?" after `.strip()`. An instruction-tuned model asked
+    for "ONLY the question" routinely answers "Sure! Here's a Socratic
+    question: ...". The usable question was right there and was thrown
+    away, so the bot simply skipped its turn and the check-in went silent.
+
+    This is PARSING, NEVER REPAIR. The return value is always a verbatim
+    substring of `raw`. Nothing is rephrased, completed, or generated here:
+    a question the patient hears must be one the model actually produced.
+    """
+    if not raw or not raw.strip():
+        return None
+
+    # 1. The question ends at the FIRST '?'. Anything after it is the
+    #    model's own commentary ("...I hope that helps.").
+    mark = raw.find("?")
+    if mark == -1:
+        return None
+    candidate = raw[: mark + 1]
+
+    # 2. Drop any preamble. A sentence terminator or a colon before the
+    #    question marks the end of the model talking about the task and the
+    #    start of the task itself.
+    for separator in (".", "!", "\n", ":", ";"):
+        candidate = candidate.rsplit(separator, 1)[-1]
+
+    # 3. Strip list markers, quoting and markdown emphasis from the edges.
+    candidate = candidate.strip().strip("*_").strip()
+    candidate = candidate.lstrip("-–—•>*# \t").strip()
+    candidate = candidate.strip("\"'“”‘’").strip()
+
+    if not candidate.endswith("?") or len(candidate) < 2:
+        return None
+    # 4. The guarantee, enforced rather than assumed.
+    if candidate not in raw:
+        logger.warning("Discarding an extracted question that is not verbatim in the reply.")
+        return None
+    return candidate
+
+
+def _validate_agent_b(raw: str) -> Optional[AgentBOutput]:
+    """Section 11's constraints, applied to a recovered question.
+
+    Returns None rather than a repaired question: an output that fails
+    these is not voiced at all. Better a skipped turn than a fabricated one.
+    """
+    question = extract_question(raw)
+    if question is None:
+        logger.warning("Agent B reply contained no usable question.")
+        return None
+
+    words = question.split()
+    if len(words) > settings.AGENT_B_MAX_WORDS:
+        logger.warning("Agent B question is %d words, over the %d-word limit.", len(words), settings.AGENT_B_MAX_WORDS)
+        return None
+    if len(words) < settings.AGENT_B_MIN_WORDS:
+        # "Why?" clears every stated rule and is an interrogation, not a
+        # Socratic prompt. See config.AGENT_B_MIN_WORDS.
+        logger.warning("Agent B question is only %d words — too terse to be Socratic.", len(words))
+        return None
+    return AgentBOutput(question=question)
+
+
 async def run_agent_b(
     agent_a_output: AgentAOutput,
     recent_agent_a_outputs: List[AgentAOutput],
@@ -153,15 +263,29 @@ async def run_agent_b(
     (enforced by the caller in routers/websocket.py, not here — this
     function does not re-check confidence so it stays a pure "given a
     committed Agent A output, produce a question" primitive).
+
+    Retries ONCE on an unusable generation. A local 8B model produces the
+    occasional dud, and one dud used to mean a silent turn. The retry
+    re-prompts from the same committed Agent A JSON with a tightened
+    instruction — it adds no new input, so epistemic isolation (Section 11)
+    is unchanged: the transcript cannot reach Agent B through the retry any
+    more than through the first call.
     """
     prompt = _agent_b_prompt(agent_a_output, recent_agent_a_outputs)
-    raw = (await _call_ollama(prompt)).strip()
 
-    words = raw.split()
-    if len(words) > settings.AGENT_B_MAX_WORDS or not raw.endswith("?"):
-        logger.warning("Agent B output failed validation (word count=%d, ends_in_?=%s)", len(words), raw.endswith("?"))
-        return None
-    return AgentBOutput(question=raw)
+    for attempt in range(2):
+        try:
+            raw = await _call_ollama(prompt if attempt == 0 else prompt + _AGENT_B_RETRY_SUFFIX)
+        except ModelUnavailable as exc:
+            # Retrying a server that is not running just delays the turn.
+            logger.error("Agent B could not run: %s", exc)
+            return None
+        validated = _validate_agent_b((raw or "").strip())
+        if validated is not None:
+            return validated
+
+    logger.warning("Agent B produced nothing usable in two attempts — skipping this turn.")
+    return None
 
 
 def assert_no_transcript_leak(agent_b_request_body: dict) -> None:

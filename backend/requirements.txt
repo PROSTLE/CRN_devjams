@@ -6,7 +6,7 @@ pydantic-settings>=2.3
 sqlalchemy>=2.0
 aiosqlite>=0.20
 httpx>=0.27
-PyJWT>=2.8
+PyJWT[crypto]>=2.8       # [crypto] pulls `cryptography`, which ES256/RS256 verification needs
 python-multipart>=0.0.9
 
 # --- PDF export ---
@@ -23,7 +23,19 @@ pytest-asyncio>=0.23
 torch>=2.2
 ncps>=1.0              # Neural Circuit Policies (CfC network), MIT CSAIL
 
+# --- Voice pipeline (REQUIRED — the check-in is spoken in both directions) ---
+#     NOT openai-whisper: it decodes by shelling out to an ffmpeg BINARY that
+#     pip cannot install, so the first spoken word of any session raised.
+#     faster-whisper (CTranslate2) + PyAV need no binary on PATH.
+faster-whisper>=1.0    # local speech-to-text
+av>=12.0               # decodes the browser's WebM/Opus chunks, in memory
+numpy>=1.26
+pyttsx3>=2.90          # local OS speech engine: offline, no key, no download
+
+# --- Optional voice backends -----------------------------------------------
+# TTS                   # Coqui neural TTS — CRN_TTS_PROVIDER=coqui
+#                       # ElevenLabs (CRN_TTS_PROVIDER=elevenlabs) is the one
+#                       # cloud exception and is demo-only; it needs no package.
+
 # --- Hardware-adjacent deps, still unexercised without real devices/keys ---
-# openai-whisper        # local speech-to-text (also requires ffmpeg on PATH)
-# TTS                   # Coqui TTS, local production voice
 # twilio                # crisis SMS dispatch

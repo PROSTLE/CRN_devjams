@@ -24,7 +24,8 @@ from models.db_models import (
 )
 from models.pydantic_schemas import ClinicalReportRequest
 from services.pdf_service import generate_clinical_pdf
-from utils.auth_utils import AuthedUser, get_current_user, require_role
+from utils.auth_utils import AuthedUser, get_current_user
+from utils.profile_utils import require_profile_role
 
 router = APIRouter(prefix="/export", tags=["export"])
 
@@ -35,13 +36,11 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 @router.post("/clinical-pdf")
 async def export_clinical_pdf(
     body: ClinicalReportRequest,
-    user: AuthedUser = Depends(require_role("clinician", "admin")),
+    user: AuthedUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    clinician_q = await db.execute(select(User).where(User.supabase_auth_id == user.user_id))
-    clinician = clinician_q.scalar_one_or_none()
-    if clinician is None:
-        raise HTTPException(status_code=404, detail="Clinician profile not found")
+    # Stored role, one call. See routers/clinician.py for why.
+    clinician = await require_profile_role(db, user, "clinician", "admin")
 
     link_q = await db.execute(
         select(ClinicianPatientLink).where(
