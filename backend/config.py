@@ -308,7 +308,7 @@ class Settings(BaseSettings):
 
     ELEVENLABS_API_KEY: str = Field(default="")  # demo-only TTS convenience
 
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="CRN_")
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="CRN_", extra="ignore")
 
 
 @lru_cache
